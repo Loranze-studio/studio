@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // The local Loranze service: a small HTTP API on 127.0.0.1 for the studio UI, plus the studio's own files and each
 // project's previews. A token made at start is required on every request (the desktop app sends it as a header; in
 // a browser, open the printed link once and it is kept as a cookie), so other web pages can't use it.

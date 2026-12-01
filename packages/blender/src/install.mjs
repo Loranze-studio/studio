@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // Install the Blender Loranze is tested with, from download.blender.org, into Loranze's own folder
 // (~/Loranze/.runtime): the user's own Blender, if they have one, is never touched. Every download is checked
 // against the official SHA-256 before it is opened.

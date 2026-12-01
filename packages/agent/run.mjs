@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // One AI turn: the user's own Claude Code (claude -p, on their subscription: no API key is passed), with only the
 // Loranze tools (MCP) and Loranze's brief. One Claude session per project, resumed every turn, so it remembers.
 import { spawn } from "node:child_process";

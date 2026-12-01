@@ -19,7 +19,7 @@ simple UI.
 
 | Part | Job |
 |---|---|
-| `blender/loranze_bridge` | inside Blender: IDs, the manifest, changes, previews and picking, snapshots (Python, GPL) |
+| `blender/loranze_bridge` | inside Blender: IDs, the manifest, changes, previews and picking, snapshots (Python) |
 | `packages/blender` | find or install Blender, start it hidden or shown, the bridge client, the `loranze-bridge` CLI |
 | `packages/core` | the project format (docs/PROJECT_FORMAT.md), reading and writing projects, undo |
 | `packages/agent` | start and resume Claude Code sessions, stream their steps, wait out usage limits |

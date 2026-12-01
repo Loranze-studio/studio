@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // Start Blender with the Loranze bridge, hidden (no window, the default) or shown (Blender's own window), and connect.
 import { spawn } from "node:child_process";
 import { appendFileSync, mkdirSync } from "node:fs";
