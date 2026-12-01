@@ -28,7 +28,7 @@ Loranze app (UI + core) ──bridge──▶ Blender (hidden or shown) + loranz
 - `blender/`: the Python add-on that runs inside Blender, the app template and the themes.
 - `styles/`: what a style looks like, and how the AI builds it.
 
-The details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md)
+The details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/ROADMAP.md](docs/ROADMAP.md), [docs/PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md)
 and [docs/BRIDGE_PROTOCOL.md](docs/BRIDGE_PROTOCOL.md).
 
 ## Requirements

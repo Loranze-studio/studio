@@ -63,16 +63,20 @@ def _texture(img, out_dir, max_size=1024, hdr=False):
     if os.path.exists(path):
         return rel
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    copy = img.copy()
+    copy = None
     try:
+        copy = img.copy()
         k = min(1.0, max_size / max(w, h))
         if k < 1.0:
             copy.scale(max(1, int(w * k)), max(1, int(h * k)))
         copy.filepath_raw = path
         copy.file_format = "HDR" if hdr else "PNG" if alpha else "JPEG"
         copy.save()
+    except Exception:
+        return None   # an image that isn't loaded yet (or can't be read): skipped now, sent on a later update
     finally:
-        bpy.data.images.remove(copy)
+        if copy is not None:
+            bpy.data.images.remove(copy)
     return rel
 
 

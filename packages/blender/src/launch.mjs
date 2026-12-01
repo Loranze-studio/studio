@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Start Blender with the Loranze bridge, hidden (no window, the default) or shown (Blender's own window), and connect.
 import { spawn } from "node:child_process";
+import { appendFileSync, mkdirSync } from "node:fs";
+import { homedir } from "node:os";
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,6 +27,15 @@ export async function launch({ file, mode = "hidden", blender, log } = {}) {
        `import sys; sys.path.insert(0, ${JSON.stringify(BLENDER_DIR)}); import loranze_bridge; loranze_bridge.register()`];
   const env = { ...process.env, LORANZE_BRIDGE_PORT: "0", LORANZE_BRIDGE_TOKEN: token };
   const proc = spawn(bin, args, { env, stdio: ["ignore", "pipe", "pipe"] });
+  // Blender's own output (render progress "Fra:312 … Time:…", warnings, errors) always goes to a log you can open:
+  // ~/Loranze/logs/blender.log
+  const logDir = path.join(process.env.LORANZE_HOME || path.join(homedir(), "Loranze"), "logs");
+  mkdirSync(logDir, { recursive: true });
+  const logFile = path.join(logDir, "blender.log");
+  appendFileSync(logFile, `\n=== ${new Date().toISOString()} Blender ${mode}${file ? ` ${file}` : ""} ===\n`);
+  const keep = (d) => { try { appendFileSync(logFile, d); } catch { /* logging only */ } };
+  proc.stdout.on("data", keep);
+  proc.stderr.on("data", keep);
   let timer;
   const port = await new Promise((res, rej) => {
     let out = "";

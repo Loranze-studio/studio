@@ -360,8 +360,13 @@ def render(out, frame_start=None, frame_end=None):
     """The shot as a video (the scene's own render settings; MP4 / H.264)."""
     sc = bpy.context.scene
     r = sc.render
-    keep = (r.filepath, sc.frame_start, sc.frame_end, r.image_settings.file_format)
+    keep = (r.filepath, sc.frame_start, sc.frame_end, r.image_settings.file_format,
+            r.resolution_x, r.resolution_y, r.resolution_percentage)
     try:
+        # H.264 needs even sizes: render at the scaled size, rounded down to even numbers
+        w = int(r.resolution_x * r.resolution_percentage / 100) // 2 * 2
+        h = int(r.resolution_y * r.resolution_percentage / 100) // 2 * 2
+        r.resolution_x, r.resolution_y, r.resolution_percentage = w, h, 100
         if frame_start is not None:
             sc.frame_start = int(frame_start)
         if frame_end is not None:
@@ -371,7 +376,8 @@ def render(out, frame_start=None, frame_end=None):
         r.filepath = out
         bpy.ops.render.render(animation=True)
     finally:
-        r.filepath, sc.frame_start, sc.frame_end, r.image_settings.file_format = keep
+        r.filepath, sc.frame_start, sc.frame_end, r.image_settings.file_format = keep[:4]
+        r.resolution_x, r.resolution_y, r.resolution_percentage = keep[4:]
     return out
 
 

@@ -58,8 +58,13 @@ const tell = (key, ev) => { for (const send of listeners.get(key) ?? []) send(ev
 async function pushChanges(project, shot) {
   const key = keyOf(project, shot);
   if (!listeners.get(key)?.size) return;
-  const c = await engine.bridge.client.call("live_changes", { out_dir: liveDir(project, shot) });
-  if (c.changed.length || c.removed.length || Object.keys(c.materials).length || c.world || c.camera) tell(key, { type: "changes", ...c });
+  try {
+    const c = await engine.bridge.client.call("live_changes", { out_dir: liveDir(project, shot) });
+    if (c.changed.length || c.removed.length || Object.keys(c.materials).length || c.world || c.camera) tell(key, { type: "changes", ...c });
+  } catch (e) {
+    // the live view is a convenience: a problem there never fails the change itself (the view reloads instead)
+    tell(key, { type: "reset", why: String(e.message ?? e).slice(0, 200) });
+  }
 }
 
 export function liveScene(project, shot) {
