@@ -1,0 +1,15 @@
+node_modules/
+dist/
+build/
+out/
+.DS_Store
+*.blend1
+__pycache__/
+.env*
+!.env.example
+# projects people make stay out of the repo, except the examples
+*.loranze/
+!examples/*.loranze/
+examples/**/previews/
+examples/**/.history/
+examples/**/renders/

@@ -1,0 +1,80 @@
+// The selected object's settings, changed by hand. Each change goes to Blender through the bridge (undoable).
+import { useEffect, useState } from "react";
+
+const DEG = 180 / Math.PI;
+const toHex = (c) => "#" + c.slice(0, 3).map((v) => Math.round(Math.min(1, Math.max(0, v)) ** (1 / 2.2) * 255).toString(16).padStart(2, "0")).join("");
+const fromHex = (h) => [1, 3, 5].map((k) => (parseInt(h.slice(k, k + 2), 16) / 255) ** 2.2);   // Blender colours are linear
+
+function Vec({ label, value, scale = 1, step = 0.1, onApply }) {
+  const [v, setV] = useState(value.map((x) => +(x * scale).toFixed(3)));
+  useEffect(() => setV(value.map((x) => +(x * scale).toFixed(3))), [value.join(","), scale]);
+  const apply = () => onApply(v.map((x) => Number(x) / scale));
+  return (
+    <div className="field">
+      <label>{label}</label>
+      <div className="vec">
+        {["X", "Y", "Z"].map((axis, i) => (
+          <input key={axis} type="number" step={step} value={v[i]} aria-label={`${label} ${axis}`}
+            onChange={(e) => setV(v.map((x, j) => (j === i ? e.target.value : x)))}
+            onBlur={apply} onKeyDown={(e) => e.key === "Enter" && apply()} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** A colour that is sent once, when the picker closes (not on every step of the drag). */
+function Colour({ label, value, onApply }) {
+  const [v, setV] = useState(value);
+  useEffect(() => setV(value), [value]);
+  return (
+    <div className="field">
+      <label>{label}</label>
+      <input type="color" value={v} onChange={(e) => setV(e.target.value)} onBlur={() => v !== value && onApply(v)} />
+    </div>
+  );
+}
+
+export function Inspector({ entry, onSet, busy, onSelect, parentName }) {
+  if (!entry) return <aside className="inspector"><p className="muted">Click something in the shot to change it.</p></aside>;
+  const mat = entry.materials?.[0];
+  return (
+    <aside className="inspector">
+      <div className="ins-head">
+        <h2>{entry.name}</h2>
+        <span className="chip">{entry.role}</span>
+      </div>
+      <p className="muted small">ID <code>{entry.id}</code></p>
+      {entry.parent && (
+        <button className="btn ghost small-btn" onClick={() => onSelect(entry.parent)}>↑ Select the whole {parentName ?? entry.parent}</button>
+      )}
+      <fieldset disabled={busy}>
+        <Vec label="Position" value={entry.location} onApply={(location) => onSet({ location })} />
+        <Vec label="Rotation (°)" value={entry.rotation} scale={DEG} step={5} onApply={(rotation) => onSet({ rotation })} />
+        <Vec label="Size" value={entry.scale} step={0.05} onApply={(scale) => onSet({ scale })} />
+        {entry.type === "MESH" && (
+          <Colour label={`Colour${mat && !mat.color ? " (tints the texture)" : ""}`} value={mat?.color ? toHex(mat.color) : "#ffffff"} onApply={(h) => onSet({ color: fromHex(h) })} />
+        )}
+        {entry.camera && (
+          <div className="field">
+            <label>Lens (mm)</label>
+            <input type="number" defaultValue={entry.camera.lens} key={entry.camera.lens} onBlur={(e) => onSet({ lens: Number(e.target.value) })} />
+          </div>
+        )}
+        {entry.light && (
+          <>
+            <div className="field">
+              <label>Strength</label>
+              <input type="number" step="0.1" defaultValue={entry.light.energy} key={entry.light.energy} onBlur={(e) => onSet({ energy: Number(e.target.value) })} />
+            </div>
+            <Colour label="Light colour" value={toHex(entry.light.color)} onApply={(h) => onSet({ light_color: fromHex(h) })} />
+          </>
+        )}
+        <label className="check">
+          <input type="checkbox" checked={!entry.hidden} onChange={(e) => onSet({ hidden: !e.target.checked })} /> Visible
+        </label>
+      </fieldset>
+      {entry.animation && <p className="muted small">Animated: frames {entry.animation.from}–{entry.animation.to} ({entry.animation.paths.join(", ")})</p>}
+    </aside>
+  );
+}
