@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """The bridge server: newline-delimited JSON over TCP on 127.0.0.1.
 
 A connection must first send {"method": "hello", "params": {"token": "..."}}. Every later line is a request

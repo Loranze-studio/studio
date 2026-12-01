@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // The Loranze tools for Claude Code (an MCP server over stdio). Every tool goes to the Loranze service, which does it
 // in Blender through the bridge, checks it against the turn's scope, and streams it to the live view.
 //

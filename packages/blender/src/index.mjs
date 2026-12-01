@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 export { findBlender, blenderVersion, MIN_VERSION, RECOMMENDED } from "./find.mjs";
 export { BridgeClient } from "./client.mjs";
 export { launch, BLENDER_DIR } from "./launch.mjs";

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Live sync: the scene as data for Loranze's live 3D view, then only what changed.
 
 `live_scene(out_dir)` sends everything once: objects (world matrix, shape, materials), materials, textures, the sky,

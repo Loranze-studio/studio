@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Loranze bridge: lets the Loranze app open, read, change and render shots in Blender.
 
 Hidden: Loranze starts `blender --background --python blender/bridge_main.py -- --port P --token T`.

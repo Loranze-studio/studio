@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // Shots in Blender: ONE Blender for the whole app (hidden, or its window when shown). Opening another shot saves
 // the current one and opens the next file in the same Blender. Everything goes through one queue, so Blender does
 // one thing at a time, in order. Every change is snapshotted first so it can be undone.

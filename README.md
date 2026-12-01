@@ -4,7 +4,7 @@
 for you: the story, the shots, the sets, the characters, the voice and the music. Then click anything in the preview
 and change just that, by hand or by asking.
 
-- **Free and open source** (GPL-3.0), and it runs on your own computer.
+- **Free and open source** (MIT), and it runs on your own computer.
 - **Blender runs hidden** underneath. Click "Show in Blender" any time to open the real thing, in Loranze's colours.
 - **The AI is your own Claude Code.** Loranze gives it the tools, the styles and the know-how, and it does the work in
   Blender.
@@ -38,5 +38,5 @@ and [docs/BRIDGE_PROTOCOL.md](docs/BRIDGE_PROTOCOL.md).
 - Optional: an ElevenLabs key (voice, music, sound effects).
 
 ## Licence
-GPL-3.0-or-later. See [LICENSE](LICENSE). Blender is a trademark of the Blender Foundation; Loranze is not made by or
+MIT. See [LICENSE](LICENSE). Blender is a trademark of the Blender Foundation; Loranze is not made by or
 affiliated with it. Third-party assets and fonts keep their own licences ([NOTICE.md](NOTICE.md)).
