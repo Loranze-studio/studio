@@ -1,0 +1,8 @@
+{
+  "name": "@loranze/agent",
+  "version": "0.1.0",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "description": "Runs one turn of the user's Claude Code with Loranze's tools and brief, and reports its steps.",
+  "exports": { ".": "./run.mjs" }
+}

@@ -4,8 +4,18 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "description": "Loranze projects on disk (docs/PROJECT_FORMAT.md), open shots, undo, and the local API the studio uses.",
-  "exports": { ".": "./src/index.mjs" },
-  "bin": { "loranze-core": "./src/server.mjs" },
-  "scripts": { "test": "node --test test/*.test.mjs", "start": "node src/server.mjs" },
-  "dependencies": { "@loranze/blender": "workspace:*" }
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "bin": {
+    "loranze-core": "./src/server.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "start": "node src/server.mjs"
+  },
+  "dependencies": {
+    "@loranze/blender": "workspace:*",
+    "@loranze/agent": "workspace:*"
+  }
 }

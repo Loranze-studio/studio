@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api.js";
 import { Explore } from "./Explore.jsx";
+import { AiPanel } from "./AiPanel.jsx";
 import { Inspector } from "./Inspector.jsx";
 import { Timeline } from "./Timeline.jsx";
 
@@ -227,7 +228,14 @@ function Project({ id, onBack }) {
               parentOf={(oid) => { const p = m.objects.find((o) => o.id === oid)?.parent; return p ? names[p] : null; }} />
           )}
         </section>
-        <Inspector entry={entry} onSet={onSet} busy={!!busy || mode === "shown"} onSelect={setSelected} parentName={entry?.parent ? names[entry.parent] : null} />
+        <aside className="right">
+          <Inspector entry={entry} onSet={onSet} busy={!!busy || mode === "shown"} onSelect={setSelected} parentName={entry?.parent ? names[entry.parent] : null} />
+          {shot && mode === "hidden" && (
+            <AiPanel project={id} shot={shot} selected={selected} selectedName={entry?.name ?? selected}
+              onUndo={onUndo}
+              onDone={async (ev) => { if (ev.undo !== undefined) setUndoCount(ev.undo); setM(await api.manifest(id, shot)); }} />
+          )}
+        </aside>
       </div>
     </div>
   );

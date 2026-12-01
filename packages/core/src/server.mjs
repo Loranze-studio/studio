@@ -9,7 +9,7 @@ import { createServer } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createProject, importShot, listProjects, projectPath, readProject, shotPath } from "./projects.mjs";
-import { cameraHere, closeAll, edit, follow, goToFrame, liveScene, manifest, preview, renderView, setMode, setObject, status, undo } from "./shots.mjs";
+import { aiOp, aiStart, aiStop, cameraHere, closeAll, configureAi, edit, follow, goToFrame, liveScene, manifest, preview, renderView, setMode, setObject, status, undo } from "./shots.mjs";
 
 const STUDIO = process.env.LORANZE_STUDIO_DIR || path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../apps/studio/dist");
 const TOKEN = process.env.LORANZE_TOKEN || randomBytes(24).toString("hex");
@@ -43,6 +43,9 @@ const routes = [
   ["GET", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/live$/, ([p, s]) => liveScene(p, s)],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/edit$/, ([p, s], b) => edit(p, s, b.op, b.params)],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/frame$/, ([p, s], b) => goToFrame(p, s, b.frame)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/ai$/, ([p, s], b) => aiStart(p, s, b)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/ai\/op$/, ([p, s], b) => aiOp(p, s, b).then((result) => ({ result }))],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/ai\/stop$/, ([p, s]) => aiStop(p, s)],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/render-view$/, ([p, s], b) => renderView(p, s, b)],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/camera-here$/, ([p, s], b) => cameraHere(p, s, b)],
 ];
@@ -89,6 +92,7 @@ const server = createServer(async (req, res) => {
 const port = Number(process.env.LORANZE_PORT) || 0;
 server.listen(port, "127.0.0.1", () => {
   const p = server.address().port;
+  configureAi({ url: `http://127.0.0.1:${p}`, token: TOKEN });   // the AI's tools call back here
   console.log(`LORANZE_CORE_READY port=${p}`);
   console.log(`Open: http://127.0.0.1:${p}/?t=${TOKEN}`);
 });

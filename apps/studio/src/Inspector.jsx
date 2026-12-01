@@ -36,10 +36,10 @@ function Colour({ label, value, onApply }) {
 }
 
 export function Inspector({ entry, onSet, busy, onSelect, parentName }) {
-  if (!entry) return <aside className="inspector"><p className="muted">Click something in the shot to change it.</p></aside>;
+  if (!entry) return <div className="inspector"><p className="muted">Click something in the shot to change it.</p></div>;
   const mat = entry.materials?.[0];
   return (
-    <aside className="inspector">
+    <div className="inspector">
       <div className="ins-head">
         <h2>{entry.name}</h2>
         <span className="chip">{entry.role}</span>
@@ -75,6 +75,6 @@ export function Inspector({ entry, onSet, busy, onSelect, parentName }) {
         </label>
       </fieldset>
       {entry.animation && <p className="muted small">Animated: frames {entry.animation.from}–{entry.animation.to} ({entry.animation.paths.join(", ")})</p>}
-    </aside>
+    </div>
   );
 }

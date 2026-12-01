@@ -4,8 +4,10 @@
 // one thing at a time, in order. Every change is snapshotted first so it can be undone.
 import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { randomBytes } from "node:crypto";
 import { launch } from "@loranze/blender";
-import { shotPath } from "./projects.mjs";
+import { runTurn } from "@loranze/agent";
+import { projectPath, shotPath } from "./projects.mjs";
 
 const engine = { bridge: null, mode: "hidden", current: null, busy: Promise.resolve(), watch: null, polling: false };
 const shots = new Map();   // "project/shot" -> { undo: [snapshot numbers], version }
@@ -191,4 +193,144 @@ export async function closeAll() {
   await engine.bridge.stop();
   engine.bridge = null;
   engine.current = null;
+}
+
+// ---------- the AI: one turn of the user's Claude Code, scoped, watched live, one undo ----------
+
+const ai = { url: null, token: null, turns: new Map(), running: new Map() };   // running: "project/shot" -> turn id
+export const configureAi = ({ url, token }) => Object.assign(ai, { url, token });
+
+/** An object and all its parts (what a turn about that object may change). */
+function family(manifest, id) {
+  const kids = {};
+  for (const o of manifest.objects) if (o.parent) (kids[o.parent] ??= []).push(o.id);
+  const out = new Set(), todo = [id];
+  while (todo.length) { const x = todo.pop(); if (!out.has(x)) { out.add(x); todo.push(...(kids[x] ?? [])); } }
+  return out;
+}
+const R2D = 180 / Math.PI;
+/** What the AI reads: the scene, with rotations in degrees and what it may change. */
+function sceneFor(m, allowed) {
+  return {
+    frames: { start: m.scene.frame_start, end: m.scene.frame_end, fps: m.scene.fps, current: m.scene.frame },
+    camera: m.scene.camera,
+    you_may_change: allowed ? [...allowed] : "anything in the shot",
+    objects: m.objects.map((o) => ({
+      id: o.id, name: o.name, role: o.role, type: o.type, parent: o.parent, position: o.location,
+      rotation: o.rotation.map((r) => Math.round(r * R2D * 10) / 10), size: o.scale, hidden: o.hidden,
+      ...(o.materials?.length ? { color: o.materials[0].color } : {}),
+      ...(o.animation ? { keys: o.animation.groups } : {}),
+    })),
+  };
+}
+
+/** Start a turn. `scope`: the clicked object's id (only it and its parts may change), or null for the whole shot. */
+export async function aiStart(project, shot, { message, scope = null }) {
+  const key = keyOf(project, shot);
+  if (ai.running.has(key)) throw new Error("Loranze AI is already working on this shot.");
+  if (!ai.url) throw new Error("the AI isn't set up (no service address)");
+  const turn = randomBytes(8).toString("hex");
+  ai.running.set(key, turn);
+  let prep;
+  try {
+    prep = await use(project, shot, async ({ bridge, state }) => {
+      await bridge.client.call("save");
+      const n = await bridge.client.call("snapshot");
+      state.undo.push(n);   // the whole turn is one undo
+      return { n, before: await bridge.client.call("manifest") };
+    });
+  } catch (e) { ai.running.delete(key); throw e; }
+  const allowed = scope ? family(prep.before, scope) : null;
+  const t = { project, shot, key, allowed, scope, n: prep.n, before: prep.before, steps: 0 };
+  ai.turns.set(turn, t);
+  const name = (id) => prep.before.objects.find((o) => o.id === id)?.name ?? id;
+  const prompt = scope
+    ? `The user clicked "${name(scope)}" (id ${scope}) at frame ${prep.before.scene.frame}. Change ONLY it (and its parts: ${[...allowed].join(", ")}).\n\nTheir request: ${message}`
+    : `Frame ${prep.before.scene.frame}. The request is about the whole shot.\n\nTheir request: ${message}`;
+  tell(key, { type: "ai", phase: "start", turn, scope, message });
+  t.run = runTurn({
+    cwd: projectPath(project), prompt,
+    mcpEnv: { LORANZE_URL: ai.url, LORANZE_TOKEN: ai.token, LORANZE_PROJECT: project, LORANZE_SHOT: shot, LORANZE_TURN: turn },
+    onEvent: (ev) => {
+      if (ev.type === "step") { t.steps++; tell(key, { type: "ai", phase: "step", turn, say: ev.say, tool: ev.tool }); }
+      else if (ev.type === "text") tell(key, { type: "ai", phase: "text", turn, text: ev.text });
+      else finish(turn, ev).catch((e) => tell(key, { type: "ai", phase: "error", turn, message: e.message }));
+    },
+  });
+  return { turn };
+}
+
+/** The end of a turn: check nothing outside the selection changed (else undo it all), tidy the undo list. */
+async function finish(turn, ev) {
+  const t = ai.turns.get(turn);
+  if (!t || t.done) return;
+  t.done = true;
+  const outcome = await use(t.project, t.shot, async ({ bridge, state }) => {
+    const after = await bridge.client.call("manifest");
+    const was = new Map(t.before.objects.map((o) => [o.id, JSON.stringify(o)]));
+    const now = new Map(after.objects.map((o) => [o.id, JSON.stringify(o)]));
+    const changed = [...new Set([...was.keys(), ...now.keys()])].filter((id) => was.get(id) !== now.get(id));
+    const outside = t.allowed ? changed.filter((id) => !t.allowed.has(id)) : [];
+    let reverted = false;
+    if (outside.length) {
+      await bridge.client.call("restore", { n: t.n });   // the fence: put the whole turn back
+      state.undo = state.undo.filter((x) => x !== t.n);
+      reverted = true;
+    } else if (!changed.length) {
+      state.undo = state.undo.filter((x) => x !== t.n);   // nothing changed: nothing to undo
+    }
+    await bridge.client.call("save");
+    await writeManifest(t.project, t.shot);
+    await pushChanges(t.project, t.shot);
+    return { changed: reverted ? [] : changed, outside, reverted, undo: state.undo.length };
+  });
+  ai.running.delete(t.key);
+  ai.turns.delete(turn);
+  if (ev.type === "error") tell(t.key, { type: "ai", phase: "error", turn, message: ev.message, limit: ev.limit, ...outcome });
+  else tell(t.key, { type: "ai", phase: "done", turn, text: ev.text, cost: ev.cost, ms: ev.ms, ...outcome });
+}
+
+export function aiStop(project, shot) {
+  const turn = ai.running.get(keyOf(project, shot));
+  const t = turn && ai.turns.get(turn);
+  if (!t) return { stopped: false };
+  t.run?.stop();
+  return { stopped: true };
+}
+
+const SCOPED_OPS = new Set(["scene", "look", "set", "frame", "key_insert", "key_delete", "key_move"]);
+const CHANGES = new Set(["set", "key_insert", "key_delete", "key_move", "add", "duplicate", "delete", "set_range", "python"]);
+
+/** One tool call from the AI (packages/mcp), checked against its turn's scope. */
+export async function aiOp(project, shot, { turn, op, params = {} }) {
+  const t = ai.turns.get(turn);
+  if (!t || t.done || t.project !== project || t.shot !== shot) throw new Error("This AI turn is over.");
+  if (t.allowed) {
+    if (!SCOPED_OPS.has(op)) throw new Error(`"${op}" isn't allowed in this turn: the user asked about one object. Only change it and its parts.`);
+    if (params.id && !t.allowed.has(params.id)) throw new Error(`${params.id} is outside what the user selected. You may only change: ${[...t.allowed].join(", ")}.`);
+  }
+  return use(project, shot, async ({ bridge }) => {
+    const call = (m, p) => bridge.client.call(m, p);
+    let result;
+    switch (op) {
+      case "scene": return sceneFor(await call("manifest"), t.allowed);
+      case "look": {
+        const f = params.frame ?? (await call("manifest")).scene.frame;
+        const out = path.join(previewDir(project, shot), "ai");
+        await call("render_preview", { out_dir: out, frame: f, size: 640, samples: 8 });
+        return { file: path.join(out, "frame.png"), frame: f };
+      }
+      case "frame": result = await call("frame", { n: params.n }); await pushChanges(project, shot); return { frame: result };
+      case "set": result = await call("set", { id: params.id, ...params.props }); break;
+      case "python": result = await call("run_python", { code: params.code }); break;
+      default:
+        if (!CHANGES.has(op)) throw new Error(`unknown tool ${op}`);
+        result = await call(op, params);
+    }
+    // a change: save it and show it in the live view straight away
+    await call("save");
+    await writeManifest(project, shot);
+    await pushChanges(project, shot);
+    return result;
+  });
 }

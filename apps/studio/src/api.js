@@ -20,6 +20,8 @@ export const api = {
   live: (p, s) => call("GET", `${shot(p, s)}/live`),
   edit: (p, s, op, params) => call("POST", `${shot(p, s)}/edit`, { op, params }),
   frame: (p, s, frame) => call("POST", `${shot(p, s)}/frame`, { frame }),
+  ai: (p, s, message, scope) => call("POST", `${shot(p, s)}/ai`, { message, scope }),
+  aiStop: (p, s) => call("POST", `${shot(p, s)}/ai/stop`),
   renderView: (p, s, view) => call("POST", `${shot(p, s)}/render-view`, view),
   cameraHere: (p, s, view) => call("POST", `${shot(p, s)}/camera-here`, view),
 };

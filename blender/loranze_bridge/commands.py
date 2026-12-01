@@ -149,7 +149,7 @@ def manifest():
     return {
         "bridge": VERSION,
         "file": bpy.data.filepath,
-        "scene": {"name": sc.name, "frame_start": sc.frame_start, "frame_end": sc.frame_end, "fps": sc.render.fps,
+        "scene": {"name": sc.name, "frame_start": sc.frame_start, "frame_end": sc.frame_end, "fps": sc.render.fps, "frame": sc.frame_current,
                   "resolution": [sc.render.resolution_x, sc.render.resolution_y], "engine": sc.render.engine,
                   "camera": sc.camera.get("loranze_id") if sc.camera else None},
         "objects": [_entry(ob) for ob in bpy.data.objects if ob.get("loranze_id")],

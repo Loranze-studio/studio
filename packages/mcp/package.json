@@ -1,0 +1,8 @@
+{
+  "name": "@loranze/mcp",
+  "version": "0.1.0",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "description": "The Loranze tools for Claude Code (MCP over stdio): every change goes through the Loranze service.",
+  "bin": { "loranze-mcp": "./server.mjs" }
+}
