@@ -7,7 +7,7 @@ import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { launch } from "@loranze/blender";
 import { runTurn } from "@loranze/agent";
-import { projectPath, shotPath } from "./projects.mjs";
+import { projectPath, readProject, shotPath } from "./projects.mjs";
 
 const engine = { bridge: null, mode: "hidden", current: null, busy: Promise.resolve(), watch: null, polling: false };
 const shots = new Map();   // "project/shot" -> { undo: [snapshot numbers], version }
@@ -248,8 +248,10 @@ export async function aiStart(project, shot, { message, scope = null }) {
     ? `The user clicked "${name(scope)}" (id ${scope}) at frame ${prep.before.scene.frame}. Change ONLY it (and its parts: ${[...allowed].join(", ")}).\n\nTheir request: ${message}`
     : `Frame ${prep.before.scene.frame}. The request is about the whole shot.\n\nTheir request: ${message}`;
   tell(key, { type: "ai", phase: "start", turn, scope, message });
+  let style = null;
+  try { style = readProject(project).style; } catch { /* no style */ }
   t.run = runTurn({
-    cwd: projectPath(project), prompt,
+    cwd: projectPath(project), prompt, style,
     mcpEnv: { LORANZE_URL: ai.url, LORANZE_TOKEN: ai.token, LORANZE_PROJECT: project, LORANZE_SHOT: shot, LORANZE_TURN: turn },
     onEvent: (ev) => {
       if (ev.type === "step") { t.steps++; tell(key, { type: "ai", phase: "step", turn, say: ev.say, tool: ev.tool }); }
