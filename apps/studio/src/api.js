@@ -8,6 +8,8 @@ async function call(method, url, body) {
 const shot = (p, s) => `/api/projects/${p}/shots/${s}`;
 export const api = {
   projects: () => call("GET", "/api/projects"),
+  view: () => call("GET", "/api/view"),
+  openView: (project, shot) => call("POST", "/api/view", { project, shot }),
   createProject: (title, style) => call("POST", "/api/projects", { title, style }),
   project: (p) => call("GET", `/api/projects/${p}`),
   importShot: (p, from, id) => call("POST", `/api/projects/${p}/shots`, { from, id }),
@@ -16,13 +18,14 @@ export const api = {
   preview: (p, s, frame, quick = false) => call("POST", `${shot(p, s)}/preview`, { frame, quick }),
   set: (p, s, id, props) => call("POST", `${shot(p, s)}/set`, { id, props }),
   undo: (p, s) => call("POST", `${shot(p, s)}/undo`),
-  mode: (p, s, mode) => call("POST", `${shot(p, s)}/mode`, { mode }),
-  live: (p, s) => call("GET", `${shot(p, s)}/live`),
+  window: (p, s, opts) => call("POST", `${shot(p, s)}/window`, opts),
+  blenderWindow: (geometry) => call("POST", "/api/blender-window", geometry),
+  select: (p, s, ids, active, focus = false) => call("POST", `${shot(p, s)}/select`, { ids, active, focus }),
+  play: (p, s, on) => call("POST", `${shot(p, s)}/play`, { on }),
   edit: (p, s, op, params) => call("POST", `${shot(p, s)}/edit`, { op, params }),
   frame: (p, s, frame) => call("POST", `${shot(p, s)}/frame`, { frame }),
   ai: (p, s, message, scope) => call("POST", `${shot(p, s)}/ai`, { message, scope }),
   aiStop: (p, s) => call("POST", `${shot(p, s)}/ai/stop`),
-  renderView: (p, s, view) => call("POST", `${shot(p, s)}/render-view`, view),
-  cameraHere: (p, s, view) => call("POST", `${shot(p, s)}/camera-here`, view),
+  cameraToView: (p, s) => call("POST", `${shot(p, s)}/camera-to-view`),
 };
 export const previewUrl = (p, s, file, v) => `/files/${p}/${s}/previews/${file}?v=${v}`;

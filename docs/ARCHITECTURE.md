@@ -13,14 +13,14 @@ simple UI.
 └──────┬───────────────────────────────┬───────────────────────────────┘
        │ bridge protocol               │ runs the user's Claude Code
        ▼ (127.0.0.1 + token)           ▼ with Loranze's MCP tools
-  Blender (hidden or shown)        Claude Code session (one per project)
+  Blender's window (the 3D view)   Claude Code session (one per project)
   + loranze_bridge add-on          tools: mcp__loranze__* → core → bridge
 ```
 
 | Part | Job |
 |---|---|
 | `blender/loranze_bridge` | inside Blender: IDs, the manifest, changes, previews and picking, snapshots (Python) |
-| `packages/blender` | find or install Blender, start it hidden or shown, the bridge client, the `loranze-bridge` CLI |
+| `packages/blender` | find or install Blender, start it with its window (or hidden, for the CLI and tests), the bridge client, the `loranze-bridge` CLI |
 | `packages/core` | the project format (docs/PROJECT_FORMAT.md), reading and writing projects, undo |
 | `packages/agent` | start and resume Claude Code sessions, stream their steps, wait out usage limits |
 | `packages/mcp` | the AI's tools; each goes through core to the bridge, scoped and checked |
@@ -30,11 +30,27 @@ simple UI.
 | `apps/desktop` | the Mac / Windows app: first-run checks, installing Blender, keys in the keychain |
 | `styles/<id>` | a style: STYLE.md (the look), director.md (how the AI builds it), recipes (Blender snippets) |
 
-## Three rules
+## Five rules
 1. **The AI never talks to Blender directly.** It uses Loranze's tools, so every change can be fenced, logged and
    undone.
-2. **Hidden and shown are the same bridge.** "Show in Blender" saves the shot, stops the hidden Blender and opens
-   the window on the same file. "Hide" does the reverse, and Loranze reloads what changed.
-3. **Click, then change only that.**
-   - A click reads `ids.png` → an object ID. The inspector edits it directly, or the AI gets one turn scoped to it.
+2. **One window, Blender's; Blender draws.** Loranze never copies the scene: Blender's own 3D view is in the middle,
+   so what you see is what renders (node materials, modifiers, Grease Pencil, EEVEE light). The studio is inside the
+   same window, around it: projects, shots and what's in the shot on the left, the timeline below, the inspector
+   and the AI on the right (web views over areas Blender keeps free). Blender wears Loranze's colours, font, top bar
+   and tool bar; full Blender is one click away. Closing the window quits Loranze. (`LORANZE_HUB=0`: the studio in a
+   browser instead, beside Blender's window.)
+5. **The shot's structure is clear to people and to the AI.** Every object has a role (character, part, set, prop,
+   helper, camera, light), guessed from Blender's collections and parents until someone sets it; the studio shows
+   the shot by role or as Blender's layers, folds copies ("Steam_Puff ×9"), and its timeline follows characters and
+   every kind of key (bones, face shapes, shown / hidden…). The AI reads the same structure, and keeps it tidy.
+3. **Select, then change only that.**
+   - The selection is the same in both: click in Blender and the studio shows it; pick in the studio and Blender
+     selects it. The core asks Blender for its `state` several times a second and streams what moved on (selection,
+     frame, changes made by hand) to the studio.
+   - The inspector edits the selection directly, or the AI gets one turn scoped to it.
    - A snapshot is taken first. The manifest is compared afterwards, and anything outside the scope is undone.
+   - Loranze's Undo puts back its own last change (and anything done by hand since). Each Loranze change is also one
+     step in Blender's Ctrl+Z.
+4. **The AI sees everything.** Its `scene` tool reads the bridge's `context`: every object with its modifiers,
+   materials and keys, the collections and world, and what the user is doing in Blender (selection, frame, mode,
+   where they are looking).

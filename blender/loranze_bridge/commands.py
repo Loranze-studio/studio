@@ -12,7 +12,7 @@ import secrets
 import bpy
 
 VERSION = 1
-ROLES = ("character", "part", "prop", "set", "camera", "light")
+ROLES = ("character", "part", "prop", "set", "camera", "light", "helper")
 
 
 # ---------- ids ----------
@@ -22,14 +22,67 @@ def _slug(name: str) -> str:
     return (s or "object")[:32]
 
 
+# What a role means, and how Loranze works it out when nobody said (`loranze_role_source` "guess"; a role given by
+# the user, the AI or a style is "set" and never re-guessed):
+#   character  a character's top object: an armature, or the top of a collection named like a character
+#              ("Character", "Cast", "Pip"…  when the collection holds a rig of parts)
+#   part       anything under a character (arms, eyes, clothes)
+#   set        the place: top-level, unanimated meshes named like architecture or ground, or big ones (3 m+)
+#   prop       things in the place (often an empty holding the pieces of one asset)
+#   helper     what the camera or a rig aims at: empties with nothing under them
+#   camera, light
+CHARACTER_WORDS = re.compile(r"\b(char|character|characters|cast|actor|actors|hero|person|people|kid|rig)\b", re.I)
+SET_WORDS = re.compile(r"(ground|floor|wall|door|window|frame|roof|ceiling|plinth|coping|ridge|shelf|bracket|step|stair|"
+                       r"fence|road|street|path|pavement|building|house|terrain|backdrop|background|sky|bg_|courtyard|room)", re.I)
+
+
+def _words(name):
+    return re.sub(r"([a-z])([A-Z])", r"\1 \2", name).replace("_", " ").replace(".", " ").replace("-", " ")
+
+
+def _animated_transform(ob):
+    return any(fc.data_path in ("location", "rotation_euler", "rotation_quaternion", "scale") for fc, _ in _all_fcurves(ob))
+
+
 def _guess_role(ob) -> str:
     if ob.type == "CAMERA":
         return "camera"
     if ob.type == "LIGHT":
         return "light"
+    if ob.type == "ARMATURE":
+        return "character"
     if ob.parent is not None and ob.parent.get("loranze_role") in ("character", "part"):
         return "part"
+    if ob.parent is None and any(CHARACTER_WORDS.search(_words(c.name)) for c in ob.users_collection if c.name != "Scene Collection") and ob.children:
+        return "character"
+    if ob.type == "EMPTY" and not ob.children:
+        return "helper"
+    if ob.parent is not None and ob.parent.get("loranze_role") in ("set", "prop"):
+        return ob.parent["loranze_role"]
+    if ob.parent is None and ob.type == "MESH" and not ob.children and not _animated_transform(ob):
+        if SET_WORDS.search(ob.name) or max(ob.dimensions) >= 3.0:
+            return "set"
     return "prop"
+
+
+def _depth(ob):
+    d = 0
+    while ob.parent is not None:
+        ob, d = ob.parent, d + 1
+    return d
+
+
+def classify():
+    """Work out every guessed role again, parents before children (a part needs its character first). Roles that
+    were set on purpose stay."""
+    for ob in sorted(bpy.data.objects, key=_depth):
+        if ob.get("loranze_role_source") == "set":
+            continue
+        role = _guess_role(ob)
+        if ob.get("loranze_role") != role:
+            ob["loranze_role"] = role
+        if ob.get("loranze_role_source") != "guess":
+            ob["loranze_role_source"] = "guess"
 
 
 def _by_id(oid: str):
@@ -51,14 +104,11 @@ def tag(objects=None, role=None, id=None):
         raise ValueError("an id can only be given to one object")
     tagged = []
     for ob in targets:
-        if ob.type in ("EMPTY",) and not ob.children and not objects:
-            continue   # helper empties stay untagged unless asked
         if role:
             if role not in ROLES:
                 raise ValueError(f"role must be one of {ROLES}")
             ob["loranze_role"] = role
-        elif not ob.get("loranze_role"):
-            ob["loranze_role"] = _guess_role(ob)
+            ob["loranze_role_source"] = "set"
         if id:
             if id in taken and ob.get("loranze_id") != id:
                 raise ValueError(f"id {id!r} is taken")
@@ -71,6 +121,8 @@ def tag(objects=None, role=None, id=None):
             ob["loranze_id"] = oid
             taken.add(oid)
         tagged.append(ob["loranze_id"])
+    if not role:
+        classify()
     return tagged
 
 
@@ -89,11 +141,14 @@ def _base_color(mat):
     return None
 
 
-GROUPS = {"location": "position", "rotation_euler": "rotation", "rotation_quaternion": "rotation", "scale": "size"}
+GROUPS = {"location": "position", "rotation_euler": "rotation", "rotation_quaternion": "rotation", "scale": "size",
+          "hide_render": "visibility", "hide_viewport": "visibility", "color": "colour"}
+# kinds of animation, in the order the timeline shows them
+KINDS = ("position", "rotation", "size", "pose", "shape", "visibility", "colour", "settings", "material", "other")
 
 
-def _fcurves(ob):
-    ad = ob.animation_data
+def _action_fcurves(owner):
+    ad = getattr(owner, "animation_data", None)
     if not ad or not ad.action:
         return []
     act = ad.action
@@ -108,27 +163,68 @@ def _fcurves(ob):
     return out
 
 
+def _all_fcurves(ob):
+    """Every curve that animates this object, with its kind: the object itself (position… or a rig's bones: pose),
+    its face shapes (shape keys), its own settings (a light's strength, a camera's lens) and its materials."""
+    out = []
+    for fc in _action_fcurves(ob):
+        kind = "pose" if fc.data_path.startswith("pose.bones") else GROUPS.get(fc.data_path, "other")
+        out.append((fc, kind))
+    data = ob.data
+    if data is not None:
+        keys = getattr(data, "shape_keys", None)
+        out += [(fc, "shape") for fc in _action_fcurves(keys)] if keys else []
+        if ob.type in ("LIGHT", "CAMERA"):
+            out += [(fc, "settings") for fc in _action_fcurves(data)]
+    for slot in getattr(ob, "material_slots", []):
+        m = slot.material
+        if m is not None:
+            out += [(fc, "material") for fc in _action_fcurves(m)]
+            if m.node_tree is not None:
+                out += [(fc, "material") for fc in _action_fcurves(m.node_tree)]
+    return out
+
+
+def _fcurves(ob):
+    return [fc for fc, _ in _all_fcurves(ob)]
+
+
+def _bone(path):
+    m = re.match(r'pose\.bones\["(.+?)"\]', path)
+    return m.group(1) if m else None
+
+
 def _keyframes(ob):
-    """The object's keys: every frame with a key, and per property group (position, rotation, size, other)."""
-    fcs = _fcurves(ob)
+    """The object's keys: every frame with a key, per kind (position, rotation, size, pose, shape, visibility,
+    colour, settings, material, other), and for a rig, per bone."""
+    fcs = _all_fcurves(ob)
     if not fcs:
         return None
-    groups = {}
-    for fc in fcs:
-        g = GROUPS.get(fc.data_path, "other")
-        groups.setdefault(g, builtins.set()).update(round(k.co[0], 2) for k in fc.keyframe_points)   # `set` is a command here
+    groups, bones = {}, {}
+    for fc, kind in fcs:
+        frames = {round(k.co[0], 2) for k in fc.keyframe_points}
+        groups.setdefault(kind, builtins.set()).update(frames)   # `set` is a command here
+        b = _bone(fc.data_path)
+        if b:
+            bones.setdefault(b, builtins.set()).update(frames)
     frames = sorted(builtins.set().union(*groups.values()))
     if not frames:
         return None
-    return {"from": frames[0], "to": frames[-1], "count": len(frames), "frames": frames,
-            "groups": {g: sorted(v) for g, v in groups.items()}, "paths": sorted({fc.data_path for fc in fcs})}
+    out = {"from": frames[0], "to": frames[-1], "count": len(frames), "frames": frames,
+           "groups": {g: sorted(groups[g]) for g in KINDS if g in groups},
+           "paths": sorted({fc.data_path for fc, _ in fcs})}
+    if bones:
+        out["bones"] = {b: sorted(v) for b, v in sorted(bones.items())}
+    return out
 
 
 def _entry(ob):
     r = lambda v: [round(x, 4) for x in v]
     e = {
-        "id": ob["loranze_id"], "role": ob.get("loranze_role", "prop"), "name": ob.name, "type": ob.type,
+        "id": ob["loranze_id"], "role": ob.get("loranze_role", "prop"), "role_source": ob.get("loranze_role_source", "guess"),
+        "name": ob.name, "type": ob.type,
         "parent": ob.parent.get("loranze_id") if ob.parent else None,
+        "collections": [c.name for c in ob.users_collection],
         "location": r(ob.location), "rotation": r(ob.rotation_euler), "scale": r(ob.scale),
         "hidden": ob.hide_render,
         "animation": _keyframes(ob),
@@ -153,7 +249,20 @@ def manifest():
                   "resolution": [sc.render.resolution_x, sc.render.resolution_y], "engine": sc.render.engine,
                   "camera": sc.camera.get("loranze_id") if sc.camera else None},
         "objects": [_entry(ob) for ob in bpy.data.objects if ob.get("loranze_id")],
+        "collections": _collection_tree(sc.collection),
     }
+
+
+def _collection_tree(col):
+    """Blender's layers, as the outliner shows them: each collection, the objects directly in it (IDs), and whether
+    it is shown."""
+    kids = [_collection_tree(c) for c in col.children]
+    out = {"name": col.name, "objects": [ob["loranze_id"] for ob in col.objects if ob.get("loranze_id")]}
+    if getattr(col, "hide_render", False) or getattr(col, "hide_viewport", False):
+        out["hidden"] = True
+    if kids:
+        out["children"] = kids
+    return out
 
 
 # ---------- changing it ----------
@@ -216,6 +325,12 @@ def set(id, **props):
             ob.hide_viewport = bool(v)
         elif k == "name":
             ob.name = str(v)
+        elif k == "role":
+            if v not in ROLES:
+                raise ValueError(f"role must be one of {ROLES}")
+            ob["loranze_role"] = v
+            ob["loranze_role_source"] = "set"   # on purpose: never guessed again
+            classify()                           # its parts follow (a new character's pieces become parts)
         elif k == "lens" and ob.type == "CAMERA":
             ob.data.lens = float(v)
         elif k == "active" and ob.type == "CAMERA" and v:
@@ -232,9 +347,7 @@ def set(id, **props):
 # ---------- files ----------
 
 def open(path):
-    bpy.ops.wm.open_mainfile(filepath=path)
-    from . import sync
-    sync.reset()   # a different file: the live view starts again from live_scene
+    bpy.ops.wm.open_mainfile(filepath=path, load_ui=False)   # keep Loranze's window layout, not the file's
     return {"file": bpy.data.filepath, "tagged": tag()}
 
 
@@ -255,7 +368,10 @@ def _history_dir():
 
 
 def snapshot():
-    """Save a copy of the shot as it is now; returns its number (for restore)."""
+    """Save a copy of the shot as it is now; returns its number (for restore). Every Loranze change starts here, so
+    this also leaves Edit mode if the user was in it in Blender's window."""
+    from .window import _ensure_object_mode
+    _ensure_object_mode()
     d = _history_dir()
     n = 1 + max([int(f[:-6]) for f in os.listdir(d) if f.endswith(".blend") and f[:-6].isdigit()] or [0])
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(d, f"{n}.blend"), copy=True)
@@ -268,7 +384,20 @@ def restore(n):
     src = os.path.join(_history_dir(), f"{int(n)}.blend")
     if not os.path.exists(src):
         raise ValueError(f"no snapshot {n}")
-    bpy.ops.wm.open_mainfile(filepath=src)
+    # what the user was doing stays as it was: the frame, the selection
+    vl = bpy.context.view_layer
+    frame_now = bpy.context.scene.frame_current
+    picked = [ob.get("loranze_id") for ob in vl.objects if ob.select_get() and ob.get("loranze_id")]
+    active = vl.objects.active.get("loranze_id") if vl.objects.active else None
+    bpy.ops.wm.open_mainfile(filepath=src, load_ui=False)
+    bpy.context.scene.frame_set(frame_now)
+    vl = bpy.context.view_layer
+    for ob in vl.objects:
+        oid = ob.get("loranze_id")
+        if oid in picked:
+            ob.select_set(True)
+        if oid and oid == active:
+            vl.objects.active = ob
     bpy.ops.wm.save_as_mainfile(filepath=path)
     return manifest()
 
@@ -381,81 +510,6 @@ def render(out, frame_start=None, frame_end=None):
     return out
 
 
-# ---------- explore (a live 3D copy for the app) ----------
-
-def export_gltf(out, frame=None, max_texture=1024):
-    """The shot as one .glb for Loranze's live 3D view: meshes with modifiers applied, materials, cameras and lights,
-    as they are at `frame`, every node carrying its loranze_id (glTF extras). Textures larger than `max_texture` are
-    shrunk for the export only, then reloaded, so the shot itself never changes."""
-    tag()
-    sc = bpy.context.scene
-    keep_frame = sc.frame_current
-    shrunk = []
-    try:
-        if frame is not None:
-            sc.frame_set(int(frame))
-        for img in bpy.data.images:
-            if img.source == "FILE" and img.has_data is not None and max(img.size[:]) > max_texture:
-                w, h = img.size[:]
-                k = max_texture / max(w, h)
-                img.scale(max(1, int(w * k)), max(1, int(h * k)))
-                shrunk.append(img)
-        os.makedirs(os.path.dirname(out), exist_ok=True)
-        bpy.ops.export_scene.gltf(
-            filepath=out, export_format="GLB", export_extras=True, export_apply=True, export_cameras=True,
-            export_lights=True, export_animations=False, export_image_format="JPEG", export_jpeg_quality=80,
-            use_visible=True, export_yup=True)
-    finally:
-        for img in shrunk:
-            img.reload()   # back to the real texture: nothing in the shot changed
-        sc.frame_set(keep_frame)
-    return {"file": out, "bytes": os.path.getsize(out), "shrunk": len(shrunk)}
-
-
-def _aim(ob, position, target):
-    """Place an object (a camera) at `position` looking at `target` (Blender coordinates, Z up)."""
-    from mathutils import Vector
-    ob.location = Vector(position)
-    ob.rotation_mode = "XYZ"
-    ob.rotation_euler = (Vector(target) - Vector(position)).to_track_quat("-Z", "Y").to_euler()
-
-
-def render_view(out_dir, position, target, fov, frame=None, size=960):
-    """A real render (and its pick map) from any viewpoint, through a temporary camera. `fov` is the vertical field of
-    view in degrees. Nothing is saved: the shot's own camera is untouched."""
-    import math
-    sc = bpy.context.scene
-    cam_data = bpy.data.cameras.new("Loranze view")
-    cam = bpy.data.objects.new("Loranze view", cam_data)
-    sc.collection.objects.link(cam)
-    keep = sc.camera
-    try:
-        cam_data.sensor_fit = "VERTICAL"
-        cam_data.angle = math.radians(float(fov))
-        cam_data.clip_end = 10000
-        _aim(cam, position, target)
-        sc.camera = cam
-        return render_preview(out_dir, frame=frame, size=size)
-    finally:
-        sc.camera = keep
-        bpy.data.objects.remove(cam, do_unlink=True)
-        bpy.data.cameras.remove(cam_data)
-
-
-def camera_here(id, position, target, fov):
-    """Move a camera (by Loranze ID) to this viewpoint. A camera animated by keyframes keeps its keyframes: the note
-    says so, since they would win at render time."""
-    import math
-    ob = _by_id(id)
-    if ob.type != "CAMERA":
-        raise ValueError(f"{id!r} is not a camera")
-    ob.data.sensor_fit = "VERTICAL"
-    ob.data.angle = math.radians(float(fov))
-    _aim(ob, position, target)
-    note = "This camera is animated: its keyframes still move it during the shot." if _keyframes(ob) else None
-    return {"entry": _entry(ob), "note": note}
-
-
 # ---------- the basic Blender edits (duplicate, delete, add, show all, frame) ----------
 
 def _family(ob):
@@ -556,26 +610,29 @@ def key_insert(id, frame=None, what=("position", "rotation", "size")):
     return _entry(ob)
 
 
-def key_delete(id, frame, what=None):
-    """Remove an object's keys at a frame (all of them, or only position / rotation / size)."""
+def _pick_curves(ob, what=None, bone=None):
+    """The object's curves, only of these kinds (position, pose, shape…) and/or only this bone, if asked."""
+    return [fc for fc, kind in _all_fcurves(ob)
+            if (not what or kind in what) and (not bone or _bone(fc.data_path) == bone)]
+
+
+def key_delete(id, frame, what=None, bone=None):
+    """Remove an object's keys at a frame: all of them, or only some kinds (position, rotation, size, pose, shape,
+    visibility, colour, settings, material), or only one bone's."""
     ob = _by_id(id)
     removed = 0
-    for fc in _fcurves(ob):
-        if what and GROUPS.get(fc.data_path, "other") not in what:
-            continue
+    for fc in _pick_curves(ob, what, bone):
         for k in [k for k in fc.keyframe_points if abs(k.co[0] - float(frame)) < 0.01]:
             fc.keyframe_points.remove(k)
             removed += 1
     return {"removed": removed, "entry": _entry(ob)}
 
 
-def key_move(id, frame, to, what=None):
-    """Retime an object's keys from one frame to another (dragging a diamond)."""
+def key_move(id, frame, to, what=None, bone=None):
+    """Retime an object's keys from one frame to another (dragging a diamond); `what` / `bone` as in key_delete."""
     ob = _by_id(id)
     d = float(to) - float(frame)
-    for fc in _fcurves(ob):
-        if what and GROUPS.get(fc.data_path, "other") not in what:
-            continue
+    for fc in _pick_curves(ob, what, bone):
         for k in fc.keyframe_points:
             if abs(k.co[0] - float(frame)) < 0.01:
                 k.co[0] += d
@@ -617,10 +674,12 @@ def ping():
 METHODS = {
     "ping": ping, "open": open, "save": save, "tag": tag, "manifest": manifest, "set": set,
     "snapshot": snapshot, "restore": restore, "render_preview": render_preview, "render": render,
-    "run_python": run_python, "export_gltf": export_gltf, "render_view": render_view, "camera_here": camera_here,
+    "run_python": run_python,
     "duplicate": duplicate, "delete": delete, "add": add, "show_all": show_all, "frame": frame,
     "key_insert": key_insert, "key_delete": key_delete, "key_move": key_move, "set_range": set_range,
 }
 
-from .sync import live_changes, live_scene  # noqa: E402  (sync imports tag from here)
-METHODS.update({"live_scene": live_scene, "live_changes": live_changes})
+from . import window  # noqa: E402  (window imports from here)
+METHODS.update({"ui": window.ui, "panels": window.panels, "theme": window.theme, "select": window.select, "selection": window.selection, "state": window.state,
+                "play": window.play, "camera_to_view": window.camera_to_view, "view_camera": window.view_camera,
+                "context": window.context, "undo_push": window.undo_push})

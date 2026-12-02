@@ -1,6 +1,7 @@
 // Ask Loranze AI: the user's own Claude Code changes the shot. With something selected, the request is about only
 // that (and its parts) — the tools refuse anything else, and if anything outside it changed, the whole turn is put
-// back. The steps show as they happen; the changes stream into the live view. The whole turn is one Undo.
+// back. The steps show as they happen; the changes show in Blender's window as they are made. The whole turn is one
+// Undo.
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 
@@ -14,7 +15,7 @@ export function AiPanel({ project, shot, selected, selectedName, onDone, onUndo 
   const working = turn && !turn.outcome && !turn.error;
 
   useEffect(() => {
-    const es = new EventSource(`/api/projects/${project}/shots/${shot}/live/events`);
+    const es = new EventSource(`/api/projects/${project}/shots/${shot}/events`);
     es.onmessage = (m) => {
       const ev = JSON.parse(m.data);
       if (ev.type !== "ai") return;
@@ -66,7 +67,7 @@ export function AiPanel({ project, shot, selected, selectedName, onDone, onUndo 
         {history.slice(-3).map((t, i) => <Turn key={i} t={t} />)}
         {turn && <Turn t={turn} last />}
         {working && <p className="busy small">Working in Blender…</p>}
-        {!turn && !history.length && <p className="muted small">{selected ? `Ask for a change to ${selectedName}: “make it bigger”, “turn it to face the door”, “make it bounce twice”.` : "Click something to change just that, or ask about the whole shot: “make it sunset”, “add a crate by the door”."}</p>}
+        {!turn && !history.length && <p className="muted small">{selected ? `Ask for a change to ${selectedName}: “make it bigger”, “turn it to face the door”, “make it bounce twice”.` : "Select something in Blender to change just that, or ask about the whole shot: “make it sunset”, “add a crate by the door”."}</p>}
       </div>
       <form onSubmit={ask} className="ai-form">
         <div className="ai-scope">

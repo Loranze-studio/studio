@@ -77,6 +77,23 @@ describe("bridge", { skip: !found && "Blender isn't installed" }, () => {
     assert.deepEqual(byName.Crate.materials[0].color, [1, 0, 0, 1]);
   });
 
+  it("works out what each object is, and Blender's layers", async () => {
+    const m = await b.client.call("manifest");
+    const byName = Object.fromEntries(m.objects.map((o) => [o.name, o]));
+    assert.equal(byName.Ground.role, "set");          // a 20 m plane named like ground
+    assert.equal(byName.Crate.role, "prop");
+    assert.equal(byName.Sun.role, "light");
+    assert.equal(byName.Crate.role_source, "guess");
+    assert.equal(m.collections.name, "Scene Collection");
+    assert.ok(m.collections.objects.includes("crate"));
+    // a role given on purpose stays, and is never guessed again
+    await b.client.call("set", { id: "crate", role: "set" });
+    const again = (await b.client.call("manifest")).objects.find((o) => o.id === "crate");
+    assert.equal(again.role, "set");
+    assert.equal(again.role_source, "set");
+    await b.client.call("set", { id: "crate", role: "prop" });
+  });
+
   it("keeps the id when the object is renamed", async () => {
     await b.client.call("set", { id: "crate", name: "Wooden crate" });
     const m = await b.client.call("manifest");

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
-// Start Blender with the Loranze bridge, hidden (no window, the default) or shown (Blender's own window), and connect.
+// Start Blender with the Loranze bridge and connect. Shown: Blender's own window, which is Loranze's 3D view (the
+// app's normal way). Hidden: no window at all (the CLI, tests, renders on a machine with no screen).
 import { spawn } from "node:child_process";
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { randomBytes } from "node:crypto";
 import path from "node:path";
@@ -12,24 +13,57 @@ import { findBlender } from "./find.mjs";
 /** The repo's blender/ folder: the add-on and the hidden-mode start script. */
 export const BLENDER_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../blender");
 
+const loranzeHome = () => process.env.LORANZE_HOME || path.join(homedir(), "Loranze");
+
 /**
- * @param {{ file?: string, mode?: "hidden" | "shown", blender?: string, log?: (line: string) => void }} opts
+ * Loranze's Blender keeps its own preferences (~/Loranze/blender-config), so its window never opens on Blender's
+ * first-run setup, and nothing Loranze sets leaks into the user's own Blender. Made once, by a hidden Blender.
+ */
+async function ensureConfig(bin) {
+  const dir = path.join(loranzeHome(), "blender-config");
+  if (existsSync(path.join(dir, "userpref.blend"))) return dir;
+  mkdirSync(dir, { recursive: true });
+  const code = [
+    "import bpy",
+    "p = bpy.context.preferences",
+    "p.view.show_splash = False",            // straight to the shot
+    "p.view.show_developer_ui = False",
+    "p.use_preferences_save = False",        // what the user toggles in a session isn't kept
+    "bpy.ops.wm.save_userpref()",
+  ].join("\n");
+  await new Promise((res, rej) => {
+    const p = spawn(bin, ["--background", "--python-expr", code], { env: { ...process.env, BLENDER_USER_CONFIG: dir }, stdio: "ignore" });
+    p.once("error", rej);
+    p.once("exit", (c) => (c === 0 && existsSync(path.join(dir, "userpref.blend")) ? res() : rej(new Error("couldn't set up Blender's preferences for Loranze"))));
+  });
+  return dir;
+}
+
+/**
+ * @param {{ file?: string, mode?: "hidden" | "shown", blender?: string, log?: (line: string) => void,
+ *   geometry?: { x: number, y: number, w: number, h: number }, maximized?: boolean,
+ *   onExit?: (code: number | null) => void }} opts
+ *   `geometry`: where Blender's window goes (screen points; x, y is its lower-left corner, as Blender counts).
+ *   `onExit`: Blender stopped by itself (the user closed its window, or it crashed), not through `stop()`.
  * @returns {Promise<{ client: BridgeClient, mode: string, port: number, pid: number, stop: () => Promise<void> }>}
  */
-export async function launch({ file, mode = "hidden", blender, log } = {}) {
+export async function launch({ file, mode = "hidden", blender, log, geometry, maximized, onExit } = {}) {
   const bin = blender ?? (await findBlender())?.bin;
   if (!bin) throw new Error("Blender wasn't found. Install Blender 4.5 LTS, or set LORANZE_BLENDER.");
   const token = randomBytes(24).toString("hex");
   const args = mode === "hidden"
     ? ["--background", ...(file ? [file] : []), "--factory-startup", "--python", path.join(BLENDER_DIR, "bridge_main.py"), "--", "--port", "0", "--token", token]
     // shown: the user's own Blender window; the add-on is loaded from this repo for this session only
-    : [...(file ? [file] : []), "--python-expr",
+    : [...(maximized ? ["--window-maximized"] : []),
+       ...(geometry ? ["--window-geometry", ...[geometry.x, geometry.y, geometry.w, geometry.h].map((n) => String(Math.round(n)))] : []),
+       ...(file ? [file] : []), "--python-expr",
        `import sys; sys.path.insert(0, ${JSON.stringify(BLENDER_DIR)}); import loranze_bridge; loranze_bridge.register()`];
   const env = { ...process.env, LORANZE_BRIDGE_PORT: "0", LORANZE_BRIDGE_TOKEN: token };
+  if (mode === "shown") env.BLENDER_USER_CONFIG = await ensureConfig(bin);
   const proc = spawn(bin, args, { env, stdio: ["ignore", "pipe", "pipe"] });
   // Blender's own output (render progress "Fra:312 … Time:…", warnings, errors) always goes to a log you can open:
   // ~/Loranze/logs/blender.log
-  const logDir = path.join(process.env.LORANZE_HOME || path.join(homedir(), "Loranze"), "logs");
+  const logDir = path.join(loranzeHome(), "logs");
   mkdirSync(logDir, { recursive: true });
   const logFile = path.join(logDir, "blender.log");
   appendFileSync(logFile, `\n=== ${new Date().toISOString()} Blender ${mode}${file ? ` ${file}` : ""} ===\n`);
@@ -51,9 +85,12 @@ export async function launch({ file, mode = "hidden", blender, log } = {}) {
     timer = setTimeout(() => rej(new Error("Blender took too long to start the bridge")), 120_000);
   }).finally(() => clearTimeout(timer));
   const client = await BridgeClient.open(port, token);
+  let stopping = false;
+  proc.once("exit", (code) => { client.close(); if (!stopping) onExit?.(code); });
   return {
     client, mode, port, pid: proc.pid,
     async stop() {
+      stopping = true;
       try { await client.call("shutdown", {}, 10_000); } catch { /* already gone */ }
       client.close();
       if (mode === "shown") proc.kill("SIGTERM");   // the window has its own loop: close it
