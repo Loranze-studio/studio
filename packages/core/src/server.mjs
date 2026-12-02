@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // The local Loranze service: a small HTTP API on 127.0.0.1 for the studio UI, plus the studio's own files and each
 // project's previews. A token made at start is required on every request (the desktop app sends it as a header; in
 // a browser, open the printed link once and it is kept as a cookie), so other web pages can't use it.
@@ -9,7 +9,8 @@ import { createServer } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createProject, importShot, listProjects, projectPath, readProject, shotPath } from "./projects.mjs";
-import { aiOp, aiStart, aiStop, cameraToView, closeAll, configureAi, currentView, edit, follow, followAll, goToFrame, manifest, openView, placeWindow, play, preview, select, setObject, startHub, status, undo, windowUi } from "./shots.mjs";
+import { prepareBlenderMcp } from "@loranze/agent";
+import { aiStart, aiStop, cameraToView, closeAll, currentView, edit, follow, followAll, goToFrame, manifest, openView, placeWindow, play, preview, select, setObject, startHub, status, undo, windowUi } from "./shots.mjs";
 
 const STUDIO = process.env.LORANZE_STUDIO_DIR || path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../apps/studio/dist");
 const TOKEN = process.env.LORANZE_TOKEN || randomBytes(24).toString("hex");
@@ -47,7 +48,6 @@ const routes = [
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/edit$/, ([p, s], b) => edit(p, s, b.op, b.params)],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/frame$/, ([p, s], b) => goToFrame(p, s, b.frame)],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/ai$/, ([p, s], b) => aiStart(p, s, b)],
-  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/ai\/op$/, ([p, s], b) => aiOp(p, s, b).then((result) => ({ result }))],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/ai\/stop$/, ([p, s]) => aiStop(p, s)],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/camera-to-view$/, ([p, s]) => cameraToView(p, s)],
   ["POST", /^\/api\/blender-window$/, (_m, b) => placeWindow(b)],
@@ -96,9 +96,10 @@ const server = createServer(async (req, res) => {
 const port = Number(process.env.LORANZE_PORT) || 0;
 server.listen(port, "127.0.0.1", () => {
   const p = server.address().port;
-  configureAi({ url: `http://127.0.0.1:${p}`, token: TOKEN });   // the AI's tools call back here
   console.log(`LORANZE_CORE_READY port=${p}`);
   console.log(`Open: http://127.0.0.1:${p}/?t=${TOKEN}`);
+  // BlenderMCP's server (the AI's tools): its Python packages, installed once, ahead of the first turn
+  prepareBlenderMcp().then((ok) => { if (!ok) console.error("BlenderMCP's server couldn't be set up (is uv installed?): Loranze AI won't work."); });
   // the hub: Loranze opens as one window, Blender's, with the studio inside it (LORANZE_HUB=0: the studio in a browser)
   if (process.env.LORANZE_HUB !== "0" && process.env.LORANZE_BLENDER_MODE !== "hidden") {
     startHub(`http://127.0.0.1:${p}/?t=${TOKEN}`).catch((e) => { console.error(`Couldn't open Blender: ${e.message}`); process.exit(1); });

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Talks the bridge protocol (docs/BRIDGE_PROTOCOL.md): newline-delimited JSON over 127.0.0.1, hello with the token
 // first, then one request at a time per id.
 import { connect } from "node:net";

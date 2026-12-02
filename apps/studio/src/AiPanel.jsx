@@ -25,6 +25,7 @@ export function AiPanel({ project, shot, selected, selectedName, onDone, onUndo 
         if (ev.phase === "step") return { ...t, steps: [...t.steps, ev.say] };
         if (ev.phase === "text") return { ...t, reply: ev.text };
         if (ev.phase === "done") return { ...t, reply: ev.text || t.reply, outcome: ev };
+        if (ev.phase === "error" && ev.stopped) return { ...t, error: ev.message, outcome: ev };
         if (ev.phase === "error") return { ...t, error: ev.limit ? `Your Claude plan's limit is reached for now. ${ev.message}` : ev.message, outcome: ev };
         return t;
       });
@@ -66,7 +67,7 @@ export function AiPanel({ project, shot, selected, selectedName, onDone, onUndo 
       <div className="ai-log" ref={box}>
         {history.slice(-3).map((t, i) => <Turn key={i} t={t} />)}
         {turn && <Turn t={turn} last />}
-        {working && <p className="busy small">Working in Blender…</p>}
+        {working && <p className="busy small">Working in Blender… <button type="button" className="linkish" onClick={() => api.aiStop(project, shot)} title="Stop the AI (what it already changed stays; Undo puts it back)">Stop</button></p>}
         {!turn && !history.length && <p className="muted small">{selected ? `Ask for a change to ${selectedName}: “make it bigger”, “turn it to face the door”, “make it bounce twice”.` : "Select something in Blender to change just that, or ask about the whole shot: “make it sunset”, “add a crate by the door”."}</p>}
       </div>
       <form onSubmit={ask} className="ai-form">
@@ -81,8 +82,7 @@ export function AiPanel({ project, shot, selected, selectedName, onDone, onUndo 
         <textarea rows={2} placeholder={scope ? `What should change about ${selectedName}?` : "What should change in the shot?"} value={text}
           onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) ask(e); e.stopPropagation(); }} disabled={working} />
         <div className="row-end">
-          {working ? <button type="button" className="btn ghost" onClick={() => api.aiStop(project, shot)}>Stop</button>
-            : <button className="btn" disabled={!text.trim()}>Ask</button>}
+          <button className="btn" disabled={working || !text.trim()}>{working ? "Working…" : "Ask"}</button>
         </div>
       </form>
     </div>

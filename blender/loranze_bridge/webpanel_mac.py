@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 """A web view inside Blender's own window (macOS): Loranze's studio, drawn by WebKit over one of Blender's areas.
 
 macOS won't let another app's window live inside Loranze, so it goes the other way: Blender's window is the app, and

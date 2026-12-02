@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Where Blender is, and which version. LORANZE_BLENDER wins; then the usual install places per OS.
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";

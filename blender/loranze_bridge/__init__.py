@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Loranze bridge: lets the Loranze app open, read, change and render shots in Blender.
 
 Hidden: Loranze starts `blender --background --python blender/bridge_main.py -- --port P --token T`.
@@ -45,6 +45,11 @@ def register():
         bpy.app.timers.register(_tick, persistent=True)
         from . import window
         window.start_ui()
+        try:   # BlenderMCP's add-on: the AI's tools (vendor/blender-mcp)
+            from . import blendermcp
+            blendermcp.enable()
+        except Exception as e:   # Loranze still works without the AI
+            print(f"Loranze: BlenderMCP's add-on couldn't start: {e}", flush=True)
         print(f"LORANZE_BRIDGE_READY port={_server.port}", flush=True)
 
 

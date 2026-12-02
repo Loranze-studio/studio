@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Blender's own window is Loranze: the 3D view, with Loranze's studio inside the same window.
 
 Loranze doesn't copy the scene into a view of its own: Blender draws it. This module lays out Blender's window (a

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Run bridge commands against a shot from the terminal (for testing and scripting):
 //   loranze-bridge <shot.blend> [--shown] <method> [json params] [<method> [json params] ...]
 // e.g. loranze-bridge shot.blend manifest

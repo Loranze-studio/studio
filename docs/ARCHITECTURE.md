@@ -12,9 +12,10 @@ simple UI.
 │              agent runner · audio · memory                           │
 └──────┬───────────────────────────────┬───────────────────────────────┘
        │ bridge protocol               │ runs the user's Claude Code
-       ▼ (127.0.0.1 + token)           ▼ with Loranze's MCP tools
+       ▼ (127.0.0.1 + token)           ▼ with BlenderMCP's tools
   Blender's window (the 3D view)   Claude Code session (one per project)
-  + loranze_bridge add-on          tools: mcp__loranze__* → core → bridge
+  + loranze_bridge add-on          tools: mcp__blender__* (MCP for Blender's server)
+  + MCP for Blender's add-on ◀──────────── its own socket (127.0.0.1, a port of Loranze's own)
 ```
 
 | Part | Job |
@@ -23,7 +24,7 @@ simple UI.
 | `packages/blender` | find or install Blender, start it with its window (or hidden, for the CLI and tests), the bridge client, the `loranze-bridge` CLI |
 | `packages/core` | the project format (docs/PROJECT_FORMAT.md), reading and writing projects, undo |
 | `packages/agent` | start and resume Claude Code sessions, stream their steps, wait out usage limits |
-| `packages/mcp` | the AI's tools; each goes through core to the bridge, scoped and checked |
+| `vendor/blender-mcp` | MCP for Blender (BlenderMCP) 2.4.1, unchanged (GPL-3.0-or-later): the AI's tools, its MCP server (run with `uv`) and its add-on, enabled in Loranze's Blender. See `vendor/blender-mcp/VENDORED.md` |
 | `packages/audio` | narration with word timings, music, sound effects |
 | `packages/memory` | the decisions a project has made |
 | `apps/studio` | the UI |
@@ -51,6 +52,5 @@ simple UI.
    - A snapshot is taken first. The manifest is compared afterwards, and anything outside the scope is undone.
    - Loranze's Undo puts back its own last change (and anything done by hand since). Each Loranze change is also one
      step in Blender's Ctrl+Z.
-4. **The AI sees everything.** Its `scene` tool reads the bridge's `context`: every object with its modifiers,
-   materials and keys, the collections and world, and what the user is doing in Blender (selection, frame, mode,
-   where they are looking).
+4. **The AI is the user's Claude Code with BlenderMCP's tools** (scene info, look, Python in Blender, assets). Loranze
+   adds its brief and the project's style, snapshots before each turn, and checks the scope afterwards.

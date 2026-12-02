@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // The bridge end to end: a hidden Blender, a tiny scene built in the test, every command checked.
 // Skipped (not failed) when no Blender is installed.
 import assert from "node:assert/strict";

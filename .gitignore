@@ -13,3 +13,7 @@ __pycache__/
 examples/**/previews/
 examples/**/.history/
 examples/**/renders/
+
+# BlenderMCP build output (uv)
+vendor/blender-mcp/src/*.egg-info/
+vendor/blender-mcp/build/

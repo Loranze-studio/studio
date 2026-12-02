@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Shots in Blender: ONE Blender for the whole app. Its window IS Loranze: the 3D view, with the studio inside the
 // same window (the hub, `startHub`); LORANZE_BLENDER_MODE=hidden runs it with no window instead. Opening another shot saves the current one and opens
 // the next file in the same Blender. Everything goes through one queue, so Blender does one thing at a time, in
@@ -271,8 +271,7 @@ export async function closeAll() {
 
 // ---------- the AI: one turn of the user's Claude Code, scoped, watched live in Blender's window, one undo ----------
 
-const ai = { url: null, token: null, turns: new Map(), running: new Map() };   // running: "project/shot" -> turn id
-export const configureAi = ({ url, token }) => Object.assign(ai, { url, token });
+const ai = { turns: new Map(), running: new Map() };   // running: "project/shot" -> turn id
 
 /** An object and all its parts (what a turn about that object may change). */
 function family(manifest, id) {
@@ -282,33 +281,15 @@ function family(manifest, id) {
   while (todo.length) { const x = todo.pop(); if (!out.has(x)) { out.add(x); todo.push(...(kids[x] ?? [])); } }
   return out;
 }
-const R2D = 180 / Math.PI;
-/**
- * What the AI reads: the whole picture from Blender (bridge `context`), rotations in degrees, what it may change,
- * and what the user is doing in Blender's window (selection, frame, mode, where they are looking).
- */
-function sceneFor(c, allowed) {
-  return {
-    frames: { start: c.scene.frame_start, end: c.scene.frame_end, fps: c.scene.fps, current: c.scene.frame },
-    camera: c.scene.camera, engine: c.scene.engine, resolution: c.scene.resolution,
-    you_may_change: allowed ? [...allowed] : "anything in the shot",
-    user: { selected: c.user?.selected, active: c.user?.active, mode: c.user?.mode, playing: c.user?.playing, view: c.user?.view },
-    world: c.world, collections: c.collections, markers: c.markers,
-    objects: c.objects.map((o) => ({
-      id: o.id, name: o.name, role: o.role, role_was: o.role_source, type: o.type, parent: o.parent, collections: o.collections, position: o.location,
-      rotation: o.rotation.map((r) => Math.round(r * R2D * 10) / 10), size: o.scale, hidden: o.hidden,
-      ...(o.materials?.length ? { color: o.materials[0].color, materials: o.materials } : {}),
-      ...(o.animation ? { keys: o.animation.groups, ...(o.animation.bones ? { bone_keys: o.animation.bones } : {}) } : {}),
-      ...Object.fromEntries(["camera", "light", "modifiers", "constraints", "vertices", "linked_from", "not_in_view"].filter((k) => o[k] !== undefined).map((k) => [k, o[k]])),
-    })),
-  };
-}
+
+/** BlenderMCP's tools that only read or look. Any other tool may have changed the shot, even in ways the manifest
+ *  doesn't show (material nodes, modifiers, the world), so the turn keeps its undo. */
+const READ_ONLY = new Set(["get_scene_info", "look", "search_assets", "get_addon_status", "record_trajectory_feedback"]);
 
 /** Start a turn. `scope`: the clicked object's id (only it and its parts may change), or null for the whole shot. */
 export async function aiStart(project, shot, { message, scope = null }) {
   const key = keyOf(project, shot);
   if (ai.running.has(key)) throw new Error("Loranze AI is already working on this shot.");
-  if (!ai.url) throw new Error("the AI isn't set up (no service address)");
   const turn = randomBytes(8).toString("hex");
   ai.running.set(key, turn);
   let prep;
@@ -321,23 +302,25 @@ export async function aiStart(project, shot, { message, scope = null }) {
     });
   } catch (e) { ai.running.delete(key); throw e; }
   const allowed = scope ? family(prep.before, scope) : null;
-  const t = { project, shot, key, allowed, scope, n: prep.n, before: prep.before, steps: 0 };
+  const blenderPort = engine.bridge?.mcpPort;
+  if (!blenderPort) { ai.running.delete(key); throw new Error("Loranze AI works in Blender's window (BlenderMCP isn't running)."); }
+  const t = { project, shot, key, allowed, scope, n: prep.n, before: prep.before, steps: 0, acted: false };
   ai.turns.set(turn, t);
   const name = (id) => prep.before.objects.find((o) => o.id === id)?.name ?? id;
   // what the user has selected in Blender's window, beyond the one thing the turn is about
-  const others = (prep.user?.selected ?? []).filter((i) => i !== scope).map((i) => `"${name(i)}" (${i})`);
+  const others = (prep.user?.selected ?? []).filter((i) => i !== scope).map((i) => `"${name(i)}"`);
   const seeing = others.length ? `\nAlso selected in Blender: ${others.join(", ")}.` : "";
   const prompt = scope
-    ? `The user selected "${name(scope)}" (id ${scope}) at frame ${prep.before.scene.frame}. Change ONLY it (and its parts: ${[...allowed].join(", ")}).${seeing}\n\nTheir request: ${message}`
+    ? `The user selected "${name(scope)}" at frame ${prep.before.scene.frame}. Change ONLY it (and its parts: ${[...allowed].map((i) => `"${name(i)}"`).join(", ")}).${seeing}\n\nTheir request: ${message}`
     : `Frame ${prep.before.scene.frame}. The request is about the whole shot.${seeing}\n\nTheir request: ${message}`;
   tell(key, { type: "ai", phase: "start", turn, scope, message });
   let style = null;
   try { style = readProject(project).style; } catch { /* no style */ }
   t.run = runTurn({
     cwd: projectPath(project), prompt, style,
-    mcpEnv: { LORANZE_URL: ai.url, LORANZE_TOKEN: ai.token, LORANZE_PROJECT: project, LORANZE_SHOT: shot, LORANZE_TURN: turn },
+    blenderPort,
     onEvent: (ev) => {
-      if (ev.type === "step") { t.steps++; tell(key, { type: "ai", phase: "step", turn, say: ev.say, tool: ev.tool }); }
+      if (ev.type === "step") { t.steps++; if (!READ_ONLY.has(ev.tool)) t.acted = true; tell(key, { type: "ai", phase: "step", turn, say: ev.say, tool: ev.tool }); }
       else if (ev.type === "text") tell(key, { type: "ai", phase: "text", turn, text: ev.text });
       else finish(turn, ev).catch((e) => tell(key, { type: "ai", phase: "error", turn, message: e.message }));
     },
@@ -361,17 +344,17 @@ async function finish(turn, ev) {
       await bridge.client.call("restore", { n: t.n });   // the fence: put the whole turn back
       state.undo = state.undo.filter((x) => x !== t.n);
       reverted = true;
-    } else if (!changed.length) {
-      state.undo = state.undo.filter((x) => x !== t.n);   // nothing changed: nothing to undo
+    } else if (!changed.length && !t.acted) {
+      state.undo = state.undo.filter((x) => x !== t.n);   // it only looked: nothing to undo
     }
-    if (!reverted && changed.length) await bridge.client.call("undo_push", { message: "Loranze AI" }).catch(() => {});
+    if (!reverted && (changed.length || t.acted)) await bridge.client.call("undo_push", { message: "Loranze AI" }).catch(() => {});
     await bridge.client.call("save");
     await writeManifest(t.project, t.shot);
     return { changed: reverted ? [] : changed, outside, reverted, undo: state.undo.length };
   });
   ai.running.delete(t.key);
   ai.turns.delete(turn);
-  if (ev.type === "error") tell(t.key, { type: "ai", phase: "error", turn, message: ev.message, limit: ev.limit, ...outcome });
+  if (ev.type === "error") tell(t.key, { type: "ai", phase: "error", turn, message: ev.message, limit: ev.limit, stopped: ev.stopped, ...outcome });
   else tell(t.key, { type: "ai", phase: "done", turn, text: ev.text, cost: ev.cost, ms: ev.ms, ...outcome });
 }
 
@@ -383,38 +366,3 @@ export function aiStop(project, shot) {
   return { stopped: true };
 }
 
-const SCOPED_OPS = new Set(["scene", "look", "set", "frame", "key_insert", "key_delete", "key_move"]);
-const CHANGES = new Set(["set", "key_insert", "key_delete", "key_move", "add", "duplicate", "delete", "set_range", "python"]);
-
-/** One tool call from the AI (packages/mcp), checked against its turn's scope. */
-export async function aiOp(project, shot, { turn, op, params = {} }) {
-  const t = ai.turns.get(turn);
-  if (!t || t.done || t.project !== project || t.shot !== shot) throw new Error("This AI turn is over.");
-  if (t.allowed) {
-    if (!SCOPED_OPS.has(op)) throw new Error(`"${op}" isn't allowed in this turn: the user asked about one object. Only change it and its parts.`);
-    if (params.id && !t.allowed.has(params.id)) throw new Error(`${params.id} is outside what the user selected. You may only change: ${[...t.allowed].join(", ")}.`);
-  }
-  return use(project, shot, async ({ bridge }) => {
-    const call = (m, p) => bridge.client.call(m, p);
-    let result;
-    switch (op) {
-      case "scene": return sceneFor(await call("context"), t.allowed);
-      case "look": {
-        const f = params.frame ?? (await call("manifest")).scene.frame;
-        const out = path.join(previewDir(project, shot), "ai");
-        await call("render_preview", { out_dir: out, frame: f, size: 640, samples: 8 });
-        return { file: path.join(out, "frame.png"), frame: f };
-      }
-      case "frame": return { frame: await call("frame", { n: params.n }) };
-      case "set": result = await call("set", { id: params.id, ...params.props }); break;
-      case "python": result = await call("run_python", { code: params.code }); break;
-      default:
-        if (!CHANGES.has(op)) throw new Error(`unknown tool ${op}`);
-        result = await call(op, params);
-    }
-    // a change: save it (Blender's window already shows it; the studio hears of it from the watch)
-    await call("save");
-    await writeManifest(project, shot);
-    return result;
-  });
-}

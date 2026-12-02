@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Loranze's look for Blender's window: the studio's colours (Sky: day and night, following the Mac's setting), the
 studio's font (the system's), rounder widgets, and a Loranze top bar in the Loranze workspace.
 

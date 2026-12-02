@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 """What Loranze can ask Blender to do (docs/BRIDGE_PROTOCOL.md). Every function takes keyword arguments and returns
 something JSON can carry. Objects are addressed by their Loranze ID (the custom property `loranze_id`), never by
 name: names change, IDs don't.

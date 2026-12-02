@@ -37,8 +37,6 @@ importers:
         specifier: workspace:*
         version: link:../blender
 
-  packages/mcp: {}
-
 packages:
 
   '@emnapi/core@2.0.0-beta.2':
