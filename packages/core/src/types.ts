@@ -1,0 +1,508 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The shapes Loranze keeps on disk (docs/PROJECT_FORMAT.md) and sends to the studio. Types only: the studio imports
+// them too (`import type … from "@loranze/core/types"`), so this file must never import anything at runtime.
+
+export type Stage = "story" | "characters" | "world" | "animate" | "studio";
+export type StoryStep = "topic" | "story" | "voice";
+export type Kind = "character" | "set";
+
+// ---------- a project ----------
+
+/** What a project uses from the library (loranze.json `uses`). `as`: the id the story knows it by. */
+export interface Use {
+  kind: Kind;
+  as: string;
+  id: string;
+  from: "library" | "project";
+  version?: number;
+}
+
+/** loranze.json */
+export interface ProjectMeta {
+  format: number;
+  id: string;
+  title: string;
+  style: string;
+  frame: string;
+  fps: number;
+  stage: Stage;
+  uses: Use[];
+  created: string;
+}
+
+/** shots/<id>/shot.json */
+export interface ShotMeta {
+  what?: string;
+  imported?: string;
+  created?: string;
+  made?: string;
+  from?: string;
+  animated?: boolean;
+  version?: number;
+}
+
+export interface ProjectSummary extends Partial<ProjectMeta> {
+  id: string;
+  uid?: string;
+}
+
+export interface Project extends ProjectMeta {
+  uid: string;
+  storyboard: Storyboard;
+  shots: (ShotMeta & { id: string; hasPreview: boolean })[];
+}
+
+export interface StageState {
+  stage: Stage;
+  done: boolean;
+  needs: string[];
+}
+
+// ---------- the story ----------
+
+export interface TopicCard {
+  id: string;
+  title: string;
+  angle: string;
+  audience: string;
+  why: string;
+  scores: { hook: number; style: number; demand: number };
+  sources: string[];
+  starred?: boolean;
+}
+
+export interface Brief {
+  topic: string;
+  audience: string;
+  catch: string;
+  seconds: number | null;
+  notes: string;
+  hooks: string[];
+  hook: string;
+  topics: TopicCard[];
+  step: StoryStep;
+}
+
+/** A character or a place in the story. */
+export interface Entry {
+  id: string;
+  name: string;
+  about: string;
+}
+
+export interface StoryShot {
+  id: string;
+  seconds: number;
+  what: string;
+  cast: string[];
+  camera: string;
+  lines: string[];
+  /** a shot somewhere other than its scene's set */
+  set?: string | null;
+}
+
+export interface Scene {
+  id: string;
+  title: string;
+  set?: string | null;
+  shots: StoryShot[];
+}
+
+export interface Line {
+  id: string;
+  who: string;
+  text: string;
+}
+
+export interface Storyboard {
+  cast: Entry[];
+  sets: Entry[];
+  scenes: Scene[];
+  lines: Line[];
+}
+
+export interface Story {
+  brief: Brief;
+  storyboard: Storyboard;
+  undo: number;
+}
+
+/** A change to the story, as the board (or the AI's block) sends it: every part optional; the core checks it all. */
+export interface StoryChange {
+  brief?: Partial<Pick<Brief, "topic" | "audience" | "catch" | "seconds" | "notes">>;
+  hooks?: string[];
+  hook?: string;
+  /** replaces the board; `cast` / `sets` left out: kept as they are */
+  storyboard?: Omit<Storyboard, "cast" | "sets"> & Partial<Pick<Storyboard, "cast" | "sets">>;
+  topics?: (Partial<TopicCard> & { title: string })[];
+  star?: { id: string; on: boolean };
+  step?: StoryStep;
+}
+
+// ---------- the library ----------
+
+export interface Item {
+  kind: Kind;
+  id: string;
+  name?: string;
+  about?: string;
+  style?: string;
+  look?: Look;
+  by?: string;
+  version: number;
+  updated: string;
+  built: boolean;
+  thumb: boolean;
+}
+
+// ---------- characters ----------
+
+export interface Look {
+  build: string;
+  height: number;
+  hair: { style: string; colour: string };
+  shirt: { colour: string; sleeves: string; details: string[]; collar?: string };
+  lower: { kind: string; colour: string };
+  extras: string[];
+  extra_colour: string;
+  face: { eyes: string; brows: string; mouth: string };
+  pose: string;
+}
+
+/** styles/<style>/character.json: what the character template can build. */
+export interface Vocabulary {
+  style: string;
+  look: {
+    build: string[];
+    height: [number, number];
+    hair: string[];
+    sleeves: string[];
+    details: string[];
+    lower: string[];
+    extras: string[];
+  };
+  eyes: string[];
+  brows: string[];
+  mouths: string[];
+  poses: string[];
+  /** a named face: [eyes, brows, mouth] */
+  expressions: Record<string, [string, string, string]>;
+}
+
+export interface OtherVideo {
+  id: string;
+  title?: string;
+}
+
+export interface CastMember extends Entry {
+  shots: string[];
+  use: Use | null;
+  item: Item | null;
+  newer: boolean;
+  others: OtherVideo[];
+  libraryVersion: number | null;
+  building: boolean;
+  pending: Look | null;
+  starter?: Look;
+}
+
+export interface LibraryEntry {
+  id: string;
+  name?: string;
+  about?: string;
+  version: number;
+  thumb: boolean;
+  built?: boolean;
+  usedBy: OtherVideo[];
+}
+
+export interface CastState {
+  cast: CastMember[];
+  vocab: Omit<Vocabulary, "style">;
+  library: LibraryEntry[];
+  selected: string | null;
+  ai: boolean;
+}
+
+// ---------- sets ----------
+
+export interface SetPlace extends Entry {
+  use: Use | null;
+  item: Item | null;
+  scenes: { id: string; title: string }[];
+  shots: string[];
+  others: OtherVideo[];
+  starting: boolean;
+  open: boolean;
+}
+
+export interface SetsState {
+  sets: SetPlace[];
+  selected: string | null;
+  library: LibraryEntry[];
+}
+
+// ---------- voice ----------
+
+export interface Word {
+  text: string;
+  start: number;
+  end: number;
+}
+
+export interface LineRecording {
+  key: string;
+  voice: string;
+  model: string;
+  seconds: number;
+  words: Word[];
+}
+
+/** audio/timing.json */
+export interface Timing {
+  cast: Record<string, string>;
+  lines: Record<string, LineRecording>;
+}
+
+export interface VoiceLine extends Line {
+  status: "recorded" | "changed" | "new";
+  seconds?: number;
+  words?: Word[];
+}
+
+export interface VoiceState {
+  configured: boolean;
+  cast: Record<string, string | null>;
+  lines: VoiceLine[];
+  toRecord: number;
+  characters: number;
+  seconds: number;
+  recording: { done: number; total: number } | null;
+}
+
+export interface Voice {
+  id: string;
+  name: string;
+  about: string;
+  preview?: string;
+  auto?: boolean;
+}
+
+// ---------- animate ----------
+
+export interface AnimateLine {
+  id: string;
+  who?: string;
+  text?: string;
+  start: number;
+  seconds: number | null;
+}
+
+export interface AnimateShot {
+  id: string;
+  scene: string;
+  sceneTitle: string;
+  set: string | null;
+  setName: string | null;
+  cast: { id: string; name: string }[];
+  what: string;
+  camera: string;
+  seconds: number;
+  lines: AnimateLine[];
+  made: boolean;
+  making: boolean;
+  animated: boolean;
+  preview: boolean;
+  version: number;
+  missing: string[];
+}
+
+export interface AnimateQueue {
+  current: string | null;
+  done: number;
+  total: number;
+  stopping: boolean;
+}
+
+export interface AnimateState {
+  shots: AnimateShot[];
+  fps: number;
+  queue: AnimateQueue | null;
+}
+
+// ---------- the Studio stage: Render all ----------
+
+export type RenderEngine = "eevee" | "cycles" | "workbench";
+export type RenderQuality = "draft" | "normal" | "best";
+
+export interface RenderShot {
+  id: string;
+  what: string;
+  status: "waiting" | "rendering" | "done" | "reused";
+  frame: number;
+  frames: number | null;
+}
+
+export interface RenderJobState {
+  engine: RenderEngine;
+  quality: RenderQuality;
+  startedAt: number;
+  current: string | null;
+  eta: number | null;
+  error: string | null;
+  skipped: string[];
+  shots: RenderShot[];
+}
+
+/** renders/final.json */
+export interface FinalInfo {
+  engine: RenderEngine;
+  quality: RenderQuality;
+  at: string;
+  shots: number;
+  skipped: string[];
+  seconds: number;
+}
+
+export interface RenderState extends Partial<RenderJobState> {
+  running: boolean;
+  engine: RenderEngine;
+  quality: RenderQuality;
+  shots: RenderShot[];
+  final: (Partial<FinalInfo> & { url: string }) | null;
+  engines: RenderEngine[];
+  qualities: RenderQuality[];
+  error?: string | null;
+  stopped?: boolean;
+}
+
+// ---------- a shot in Blender (the bridge's manifest) ----------
+
+export type Vec3 = [number, number, number];
+
+/** An object's keyframes, by kind (blender/loranze_bridge/commands.py _keyframes). */
+export interface Keyframes {
+  from: number;
+  to: number;
+  count: number;
+  frames: number[];
+  groups: Record<string, number[]>;
+  paths: string[];
+  bones?: Record<string, number[]>;
+}
+
+/** One object Loranze knows (it has a loranze_id), as the bridge's manifest describes it. */
+export interface ManifestObject {
+  id: string;
+  role: string;
+  role_source: string;
+  name: string;
+  type: string;
+  parent: string | null;
+  collections: string[];
+  location: Vec3;
+  rotation: Vec3;
+  scale: Vec3;
+  hidden: boolean;
+  animation: Keyframes | null;
+  materials?: { name: string; color: number[] | null }[];
+  camera?: { lens: number; active: boolean };
+  light?: { kind: string; energy: number; color: Vec3 };
+}
+
+/** The open file, as the bridge's "manifest" reports it. */
+export interface Manifest {
+  bridge: string | number;
+  file: string;
+  scene: {
+    name: string; frame_start: number; frame_end: number; fps: number; frame: number;
+    resolution: [number, number]; engine: string; camera: string | null;
+  };
+  objects: ManifestObject[];
+  collections: CollectionTree;
+}
+
+/** Blender's layers, as the outliner shows them: the objects directly in each collection (ids), and its children. */
+export interface CollectionTree {
+  name: string;
+  objects: string[];
+  hidden?: boolean;
+  children?: CollectionTree[];
+}
+
+/** What the bridge reports about Blender's window ("state"). */
+export interface WindowState {
+  active: string | null;
+  selected: string[];
+  frame: number;
+  playing: boolean;
+  rev: number;
+  mode: string;
+  simple: boolean;
+}
+
+export interface View {
+  project: string | null;
+  shot: string | null;
+}
+
+export interface ShotStatus {
+  open: boolean;
+  blender: number;
+  mode: "hidden" | "shown";
+  undo: number;
+  version: number;
+}
+
+// ---------- what the studio hears (/api/events) ----------
+
+/** How an AI turn on a shot ended: what changed, and whether the fence put it all back. */
+export interface AiOutcome { changed: string[]; outside: string[]; reverted: boolean; undo: number }
+
+/** Loranze AI working on a shot or a set (the shot's own stream; the studio's adds project and shot). */
+export type AiTurnEvent = { type: "ai"; turn: string } & (
+  | { phase: "start"; scope: string | null; message: string }
+  | { phase: "step"; say: string; tool: string }
+  | { phase: "text"; text: string }
+  | ({ phase: "done"; text: string; cost?: number; ms: number } & AiOutcome)
+  | ({ phase: "error"; message: string; limit?: boolean; stopped?: boolean } & Partial<AiOutcome>)
+);
+
+/** What happens in one shot: Blender's window, and the AI's turns on it. */
+export type ShotEvent =
+  | AiTurnEvent
+  | { type: "selection"; selected: string[]; active: string | null }
+  | { type: "frame"; frame: number; playing: boolean }
+  | { type: "changed"; rev: number }
+  | { type: "window"; mode: string; simple: boolean }
+  | { type: "blender"; phase: "closed" };
+
+type ChatPhases<Done> =
+  | { phase: "start"; message: string }
+  | { phase: "step"; say: string }
+  | { phase: "text"; text: string }
+  | ({ phase: "done"; text: string; problem: string | null; ms?: number } & Done)
+  | { phase: "error"; message: string; limit?: boolean; stopped?: boolean };
+
+export type AnimatePhase = "making" | "made" | "animating" | "animated" | "queue" | "queue-done" | "error";
+
+/** About a whole project: the story, a stage's state, the AI's conversation, renders, the voice. */
+export type ProjectEvent = { project: string } & (
+  | { type: "stage"; stage?: Stage; stages: StageState[] }
+  | { type: "story"; by: string; story: Story; stages: StageState[]; title?: string }
+  | ({ type: "story-ai" } & ChatPhases<{ updated: boolean; cost?: number }>)
+  | { type: "cast"; cast: CastState; stages: StageState[]; phase?: "building" | "built" | "error"; as?: string; message?: string }
+  | ({ type: "cast-ai" } & ChatPhases<{ made: string[] }>)
+  | { type: "sets"; sets: SetsState; stages: StageState[]; phase?: "building" | "built"; as?: string }
+  | { type: "animate"; animate: AnimateState; stages: StageState[]; phase?: AnimatePhase; shot?: string | null; message?: string }
+  | { type: "render"; render: RenderState }
+  | { type: "voice"; voice: VoiceState | null }
+  | { type: "voice-record"; phase: "start" | "line" | "done" | "error"; total: number; done?: number; line?: string;
+      characters?: number; timed?: number; stopped?: boolean; message?: string }
+);
+
+/** Every event the studio hears on /api/events: a shot's (with its project and shot), a project's, or what's open. */
+export type StudioEvent =
+  | (ShotEvent & { project: string; shot: string })
+  | ProjectEvent
+  | { type: "open"; project: string | null; shot: string | null };

@@ -12,15 +12,17 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
+      - name: Typecheck (strict, the core and the studio)
+        run: pnpm typecheck
       - name: Build the studio
         run: pnpm --dir apps/studio build
       # the bridge tests need Blender: the same checked 4.5 LTS download the app uses (cached between runs)
       - uses: actions/cache@v4
         with: { path: ~/Loranze/.runtime, key: blender-4.5.16-linux }
       - name: Install Blender
-        run: sudo apt-get install -y -q libxi6 libxkbcommon0 libsm6 libgl1 libegl1 && node -e 'import("./packages/blender/src/index.mjs").then((m) => m.installBlender()).then(console.log)'
+        run: sudo apt-get install -y -q libxi6 libxkbcommon0 libsm6 libgl1 libegl1 && node --experimental-strip-types -e 'import("./packages/blender/src/index.ts").then((m) => m.installBlender()).then(console.log)'
       - name: Tests
-        run: node --test packages/blender/test/*.test.mjs packages/core/test/*.test.mjs
+        run: node --experimental-strip-types --no-warnings=ExperimentalWarning --test packages/blender/test/*.test.ts packages/core/test/*.test.ts
   secrets:
     runs-on: ubuntu-24.04
     steps:

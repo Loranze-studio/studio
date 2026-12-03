@@ -4,5 +4,5 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "description": "Runs one turn of the user's Claude Code with Loranze's tools and brief, and reports its steps.",
-  "exports": { ".": "./run.mjs" }
+  "exports": { ".": "./run.ts" }
 }

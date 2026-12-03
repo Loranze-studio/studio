@@ -1,0 +1,183 @@
+#!/usr/bin/env -S node --experimental-strip-types --no-warnings=ExperimentalWarning
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The local Loranze service: a small HTTP API on 127.0.0.1 for the studio UI, plus the studio's own files and each
+// project's previews. A token made at start is required on every request (the desktop app sends it as a header; in
+// a browser, open the printed link once and it is kept as a cookie), so other web pages can't use it.
+import { randomBytes } from "node:crypto";
+import { createReadStream, existsSync, statSync } from "node:fs";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { createProject, importShot, listProjects, projectPath, readProject, shotPath } from "./projects.ts";
+import { prepareBlenderMcp } from "@loranze/agent";
+import { draftStory, readStory, useTopic, setStage, stageStatus, storyAiStart, storyAiStop, storyUndo, writeStory } from "./story.ts";
+import { acceptNewer, answerPending, castAiStart, castAiStop, changeLook, libraryThumb, readCast, selectCharacter, showSelected, thumbFile, useFromLibrary } from "./characters.ts";
+import { animateAll, animateShot, makeShot, makeShots, openShot, readAnimate, stopAnimateAll } from "./animate.ts";
+import { buildSet, keepSetHere, librarySetThumb, readSets, selectSet, setThumb, showSelectedSet, useSet } from "./sets.ts";
+import { readRender, renderAll, stopRender } from "./render.ts";
+import { lineFile, readVoice, recordVoice, setVoice, stopRecording, voices } from "./voice.ts";
+import { slotDir, aiStart, aiStop, cameraToView, closeAll, currentView, edit, follow, followAll, goToFrame, manifest, openView, placeWindow, play, preview, select, setObject, startHub, status, undo, windowUi } from "./shots.ts";
+
+const STUDIO = process.env.LORANZE_STUDIO_DIR || path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../apps/studio/dist");
+const TOKEN = process.env.LORANZE_TOKEN || randomBytes(24).toString("hex");
+const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".json": "application/json", ".mp4": "video/mp4", ".woff2": "font/woff2", ".jpg": "image/jpeg", ".mp3": "audio/mpeg" };
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Raw = any;   // a request's JSON body: each module checks what it takes
+
+const json = (res: ServerResponse, code: number, body: unknown) => { res.writeHead(code, { "content-type": "application/json", "cache-control": "no-store" }); res.end(JSON.stringify(body)); };
+async function body(req: IncomingMessage): Promise<Raw> {
+  let s = "";
+  for await (const c of req) { s += c; if (s.length > 1 << 20) throw new Error("too large"); }
+  return s ? JSON.parse(s) : {};
+}
+function file(res: ServerResponse, p: string, root: string, req: IncomingMessage | null = null) {
+  const real = path.resolve(p);
+  if (!real.startsWith(path.resolve(root) + path.sep) || !existsSync(real) || !statSync(real).isFile()) return json(res, 404, { error: "not found" });
+  const type = TYPES[path.extname(real)] ?? "application/octet-stream", size = statSync(real).size;
+  // byte ranges: video players (Safari's and the Mac's web views above all) ask for parts of the file
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req?.headers.range ?? "");
+  if (m && size) {
+    let start = m[1] === "" ? Math.max(0, size - Number(m[2])) : Number(m[1]);
+    let end = m[1] !== "" && m[2] !== "" ? Math.min(Number(m[2]), size - 1) : size - 1;
+    if (start > end || start >= size) { res.writeHead(416, { "content-range": `bytes */${size}` }); return res.end(); }
+    res.writeHead(206, { "content-type": type, "cache-control": "no-store", "accept-ranges": "bytes", "content-range": `bytes ${start}-${end}/${size}`, "content-length": end - start + 1 });
+    return createReadStream(real, { start, end }).pipe(res);
+  }
+  res.writeHead(200, { "content-type": type, "cache-control": "no-store", "accept-ranges": "bytes", "content-length": size });
+  createReadStream(real).pipe(res);
+}
+const cookieToken = (req: IncomingMessage) => /(?:^|;\s*)loranze_token=([a-f0-9]+)/.exec(req.headers.cookie ?? "")?.[1];
+
+/** [method, path, handler]: the path's captures (project, shot…) and the POST body; the answer is sent as JSON. */
+type Route = ["GET" | "POST", RegExp, (m: string[], b: Raw) => unknown];
+const routes: Route[] = [
+  ["GET", /^\/api\/projects$/, () => listProjects()],
+  ["GET", /^\/api\/view$/, () => currentView()],
+  ["POST", /^\/api\/view$/, async (_m, b) => { const v = await openView(b); if (v.project && !b.shot) { const st = readProject(v.project).stage; if (st === "characters") showSelected(v.project); if (st === "world") await showSelectedSet(v.project); } return v; }],
+  ["POST", /^\/api\/projects$/, (_m, b) => createProject(b)],
+  ["GET", /^\/api\/projects\/([a-z0-9-]+)$/, ([p]) => ({ ...readProject(p), stages: stageStatus(p) })],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/stage$/, async ([p], b) => { const r = await setStage(p, b.stage); if (b.stage === "characters") showSelected(p); if (b.stage === "world") await showSelectedSet(p).catch(() => {}); return r; }],
+  ["GET", /^\/api\/projects\/([a-z0-9-]+)\/story$/, ([p]) => readStory(p)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/story$/, ([p], b) => writeStory(p, b)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/story\/undo$/, ([p]) => storyUndo(p)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/story\/topic$/, ([p], b) => useTopic(p, b.id)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/story\/draft$/, ([p]) => draftStory(p)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/story\/ai$/, ([p], b) => storyAiStart(p, b)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/story\/ai\/stop$/, ([p]) => storyAiStop(p)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots$/, ([p], b) => ({ shot: importShot(p, b) })],
+  ["GET", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)$/, ([p, s]) => status(p, s)],
+  ["GET", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/manifest$/, ([p, s]) => manifest(p, s)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/preview$/, ([p, s], b) => preview(p, s, b)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/set$/, ([p, s], b) => setObject(p, s, b.id, b.props ?? {})],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/undo$/, ([p, s]) => undo(p, s)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/window$/, ([p, s], b) => windowUi(p, s, b)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/select$/, ([p, s], b) => select(p, s, b)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/play$/, ([p, s], b) => play(p, s, b.on)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/edit$/, ([p, s], b) => edit(p, s, b.op, b.params)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/frame$/, ([p, s], b) => goToFrame(p, s, b.frame)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/ai$/, ([p, s], b) => aiStart(p, s, b)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/ai\/stop$/, ([p, s]) => aiStop(p, s)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/camera-to-view$/, ([p, s]) => cameraToView(p, s)],
+  ["POST", /^\/api\/blender-window$/, (_m, b) => placeWindow(b)],
+  ["GET", /^\/api\/voices$/, () => voices()],
+  ["GET", /^\/api\/projects\/([a-z0-9-]+)\/voice$/, ([p]) => readVoice(p)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/voice\/cast$/, ([p], b) => setVoice(p, b.who, b.voice)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/voice\/record$/, ([p]) => recordVoice(p)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/voice\/stop$/, ([p]) => stopRecording(p)],
+  ["GET", /^\/api\/projects\/([a-z0-9-]+)\/render$/, ([p]) => readRender(p)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/render$/, ([p], b) => renderAll(p, b)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/render\/stop$/, ([p]) => stopRender(p)],
+  ["GET", /^\/api\/projects\/([a-z0-9-]+)\/animate$/, ([p]) => readAnimate(p)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/animate\/make$/, ([p]) => makeShots(p)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/animate\/all$/, ([p]) => animateAll(p)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/animate\/all\/stop$/, ([p]) => stopAnimateAll(p)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/animate\/([a-z0-9-]+)\/make$/, ([p, s], b) => makeShot(p, s, { again: !!b.again })],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/animate\/([a-z0-9-]+)\/open$/, ([p, s]) => openShot(p, s)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/animate\/([a-z0-9-]+)\/ai$/, ([p, s], b) => animateShot(p, s, { ask: String(b.ask ?? "").slice(0, 4000) })],
+  ["GET", /^\/api\/projects\/([a-z0-9-]+)\/sets$/, ([p]) => readSets(p)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/sets\/([a-z0-9-]+)\/select$/, ([p, x]) => selectSet(p, x)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/sets\/([a-z0-9-]+)\/build$/, ([p, x], b) => buildSet(p, x, { ask: String(b.ask ?? "").slice(0, 4000) })],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/sets\/([a-z0-9-]+)\/keep$/, ([p, x]) => keepSetHere(p, x)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/sets\/([a-z0-9-]+)\/use$/, ([p, x], b) => useSet(p, x, b.id)],
+  ["GET", /^\/api\/projects\/([a-z0-9-]+)\/cast$/, ([p]) => readCast(p)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/cast\/([a-z0-9-]+)\/look$/, ([p, c], b) => changeLook(p, c, b.look, b.scope ?? null)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/cast\/([a-z0-9-]+)\/answer$/, ([p, c], b) => answerPending(p, c, b.scope)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/cast\/([a-z0-9-]+)\/use$/, ([p, c], b) => useFromLibrary(p, c, b.id)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/cast\/([a-z0-9-]+)\/accept$/, ([p, c]) => acceptNewer(p, c)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/cast\/([a-z0-9-]+)\/select$/, ([p, c]) => selectCharacter(p, c)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/cast\/ai$/, ([p], b) => castAiStart(p, b)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/cast\/ai\/stop$/, ([p]) => castAiStop(p)],
+];
+
+const server = createServer(async (req, res) => {
+  const url = new URL(req.url ?? "/", "http://127.0.0.1");
+  // the one-time link sets the cookie
+  if (url.searchParams.get("t") === TOKEN) {
+    url.searchParams.delete("t");   // keep the rest (?embed=1, ?p=…)
+    res.writeHead(302, { "set-cookie": `loranze_token=${TOKEN}; HttpOnly; SameSite=Strict; Path=/`, location: url.pathname + url.search });
+    return res.end();
+  }
+  if (req.headers["x-loranze-token"] !== TOKEN && cookieToken(req) !== TOKEN) return json(res, 403, { error: "Open Loranze from the app (or the link it printed)." });
+  try {
+    // the event streams (server-sent events): what happens in Blender's window, and the AI's steps; one shot's, or
+    // everything (the studio's panels: also which project and shot is open)
+    const ev = /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/events$/.exec(url.pathname);
+    if ((ev || url.pathname === "/api/events") && req.method === "GET") {
+      res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
+      res.write(": hello\n\n");
+      const send = (e: unknown) => res.write(`data: ${JSON.stringify(e)}\n\n`);
+      const stop = ev ? follow(ev[1], ev[2], send) : followAll(send);
+      const ping = setInterval(() => res.write(": ping\n\n"), 20000);
+      req.on("close", () => { stop(); clearInterval(ping); });
+      return;
+    }
+    if (url.pathname.startsWith("/api/")) {
+      for (const [method, re, fn] of routes) {
+        const m = re.exec(url.pathname);
+        if (m && req.method === method) return json(res, 200, await fn(m.slice(1), method === "POST" ? await body(req) : {}));
+      }
+      return json(res, 404, { error: "no such API" });
+    }
+    // the voice: a line's recording
+    const af = /^\/audio\/([a-z0-9-]+)\/([a-z0-9-]+)\.mp3$/.exec(url.pathname);
+    if (af) return file(res, lineFile(af[1], af[2]), projectPath(af[1]));
+    // a character's thumbnail: this video's, or one in the library
+    const tf = /^\/thumbs\/([a-z0-9-]+)\/([a-z0-9-]+)\.png$/.exec(url.pathname);
+    if (tf) { const f = thumbFile(tf[1], tf[2]); return f ? file(res, f, path.dirname(path.dirname(path.dirname(f)))) : json(res, 404, { error: "not built" }); }
+    const st = /^\/set-thumbs\/([a-z0-9-]+)\/([a-z0-9-]+)\.png$/.exec(url.pathname);
+    if (st) { const f = setThumb(st[1], st[2]); return f ? file(res, f, path.dirname(f)) : json(res, 404, { error: "not built" }); }
+    const ls = /^\/library\/sets\/([a-z0-9-]+)\/thumb\.png$/.exec(url.pathname);
+    if (ls) { const f = librarySetThumb(ls[1]); return f ? file(res, f, path.dirname(f)) : json(res, 404, { error: "not built" }); }
+    const lt = /^\/library\/characters\/([a-z0-9-]+)\/thumb\.png$/.exec(url.pathname);
+    if (lt) { const f = libraryThumb(lt[1]); return f ? file(res, f, path.dirname(path.dirname(f))) : json(res, 404, { error: "not built" }); }
+    // project files: previews only (never the .blend files or anything else)
+    const pf = /^\/files\/([a-z0-9-]+)\/([a-z0-9-]+)\/previews\/([\w.-]+)$/.exec(url.pathname);
+    if (pf) { const dir = slotDir(pf[1], pf[2]); return file(res, path.join(dir, "previews", pf[3]), dir); }
+    // the rendered video (renders/final.mp4 only)
+    const rf = /^\/files\/([a-z0-9-]+)\/renders\/final\.mp4$/.exec(url.pathname);
+    if (rf) { const dir = path.join(projectPath(rf[1]), "renders"); return file(res, path.join(dir, "final.mp4"), dir, req); }
+    // the studio UI
+    const p = url.pathname === "/" || !path.extname(url.pathname) ? "/index.html" : url.pathname;
+    return file(res, path.join(STUDIO, p), STUDIO);
+  } catch (e) {
+    return json(res, 500, { error: String((e as Error).message ?? e) });
+  }
+});
+
+const port = Number(process.env.LORANZE_PORT) || 0;
+server.listen(port, "127.0.0.1", () => {
+  const p = (server.address() as AddressInfo).port;
+  console.log(`LORANZE_CORE_READY port=${p}`);
+  console.log(`Open: http://127.0.0.1:${p}/?t=${TOKEN}`);
+  // BlenderMCP's server (the AI's tools): its Python packages, installed once, ahead of the first turn
+  prepareBlenderMcp().then((ok) => { if (!ok) console.error("BlenderMCP's server couldn't be set up (is uv installed?): Loranze AI won't work."); });
+  // the hub: Loranze opens as one window, Blender's, with the studio inside it (LORANZE_HUB=0: the studio in a browser)
+  if (process.env.LORANZE_HUB !== "0" && process.env.LORANZE_BLENDER_MODE !== "hidden") {
+    startHub(`http://127.0.0.1:${p}/?t=${TOKEN}`).catch((e) => { console.error(`Couldn't open Blender: ${e.message}`); process.exit(1); });
+  }
+});
+const quit = async () => { await closeAll(); process.exit(0); };
+process.on("SIGINT", quit);
+process.on("SIGTERM", quit);

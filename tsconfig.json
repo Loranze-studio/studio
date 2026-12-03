@@ -1,0 +1,19 @@
+{
+  // The Node side (packages/*): run as TypeScript straight from source with Node's type stripping, so only
+  // syntax Node can erase is allowed (no enums, namespaces or parameter properties). `tsc` only checks.
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["es2023"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "types": ["node"],
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true
+  },
+  "include": ["packages/*/src/**/*.ts", "packages/*/bin/**/*.ts", "packages/*/scripts/**/*.ts", "packages/*/test/**/*.ts", "packages/agent/*.ts"]
+}
