@@ -3,12 +3,12 @@
 // same window (the hub, `startHub`); LORANZE_BLENDER_MODE=hidden runs it with no window instead. Opening another shot saves the current one and opens
 // the next file in the same Blender. Everything goes through one queue, so Blender does one thing at a time, in
 // order. Every change Loranze makes is snapshotted first so it can be undone.
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { launch, type Bridge, type BlenderMode, type Geometry } from "@loranze/blender";
 import { runTurn, type Turn, type TurnEvent } from "@loranze/agent";
-import { projectPath, readProject, shotPath } from "./projects.ts";
+import { home, projectPath, readJson, readProject, shotPath, writeJson } from "./projects.ts";
 import type { Manifest, ShotEvent, ShotStatus, Stage, StudioEvent, View, WindowState } from "./types.ts";
 
 interface Engine {
@@ -23,6 +23,9 @@ interface Engine {
   geometry: Geometry | null;
   hub: { url: string } | null;
   view: View | null;
+  /** while an AI turn works on a slot, Blender's window keeps that file: nothing may open another (BlenderMCP
+   *  works on whatever file is open, so a switch would send the AI's work into the wrong shot) */
+  hold: { key: string; why: string } | null;
 }
 const engine: Engine = {
   bridge: null, current: null, busy: Promise.resolve(), watch: undefined, polling: false, seen: null,
@@ -30,7 +33,23 @@ const engine: Engine = {
   geometry: null,   // where Blender's window goes, from the studio (beside it; not in the hub)
   hub: null,        // { url }: Blender's window holds the studio, opened maximized; closing it quits Loranze
   view: null,       // what the studio has open: { project, shot } (shot null: a project with no shots yet)
+  hold: null,
 };
+
+/** Keep Blender's window on this slot until the returned function is called (an AI turn holds its shot). */
+export function holdBlender(project: string, shot: string, why: string): () => void {
+  const key = keyOf(project, shot);
+  if (engine.hold && engine.hold.key !== key) throw new Error(`${engine.hold.why} Wait for it to finish, or stop it.`);
+  const mine = { key, why };
+  engine.hold = mine;
+  return () => { if (engine.hold === mine) engine.hold = null; };
+}
+/** What holds Blender's window now ("Loranze AI is working on shot s3."), or null. */
+export const heldBy = () => engine.hold?.why ?? null;
+/** Throws unless Blender's window may move to this slot (`key` null: to a file that isn't a slot). */
+function mayOpen(key: string | null) {
+  if (engine.hold && engine.hold.key !== key) throw new Error(`${engine.hold.why} Wait for it to finish, or stop it.`);
+}
 
 /** The studio's three panels (left, right, bottom), each a part of the studio, in Blender's window. */
 const PANELS = { left: 280, right: 360, bottom: 230 };
@@ -107,6 +126,7 @@ interface Using { bridge: Bridge; undo: number[]; version: number; state: SlotSt
 function use<T>(project: string, shot: string, fn: (u: Using, key: string) => T | Promise<T>): Promise<T> {
   const key = keyOf(project, shot);
   return queued(async () => {
+    mayOpen(key);
     const file = fileOf(project, shot);
     if (!existsSync(file)) throw new Error(shot.includes("--") ? "that isn't built yet" : `no shot ${shot} in ${project}`);
     if (!engine.bridge) {
@@ -192,6 +212,7 @@ export function showCentre(stage: Stage | null): Promise<{ centre: boolean }> {
 /** Blender lets go of a slot's file (saved first), so it can be moved or swapped; it opens again when next used. */
 export function release(project: string, shot: string): Promise<{ released: true }> {
   return queued(async () => {
+    if (engine.hold?.key === keyOf(project, shot)) throw new Error(`${engine.hold.why} Wait for it to finish, or stop it.`);
     if (engine.bridge && engine.current === keyOf(project, shot)) {
       await engine.bridge.client.call("save").catch(() => {});
       engine.current = null;   // the next use opens its file again (whichever it is by then), and saves nothing before
@@ -219,6 +240,7 @@ for w in bpy.context.window_manager.windows:
 export function showFile(file: string): Promise<{ file: string; shown?: boolean }> {
   if (engine.mode === "hidden") return Promise.resolve({ file, shown: false });   // no window to show it in
   return queued(async () => {
+    mayOpen(null);
     if (!existsSync(file)) throw new Error("that file isn't built yet");
     const bridge = engine.bridge ?? await startBlender();
     if (engine.current && !engine.current.startsWith("@")) await bridge.client.call("save").catch(() => {});
@@ -236,19 +258,35 @@ export const shownFile = () => (engine.current?.startsWith("@") ? engine.current
 
 export const currentView = (): View => engine.view ?? { project: null, shot: null };
 
+/** What was open when Loranze last ran (~/Loranze/.state/view.json), so a restart comes back to it. */
+const viewFile = () => path.join(home(), ".state", "view.json");
+export function lastView(): View | null {
+  const v = readJson<Partial<View>>(viewFile());
+  if (!v?.project) return null;
+  try { readProject(v.project); } catch { return null; }   // deleted since
+  return { project: v.project, shot: typeof v.shot === "string" ? v.shot : null };
+}
+function keepView(v: View) {
+  try { mkdirSync(path.dirname(viewFile()), { recursive: true }); writeJson(viewFile(), { ...v, at: new Date().toISOString() }); } catch { /* only a convenience */ }
+}
+
 /** Open a project (its first shot, or `shot`) in Blender, and tell every panel. `project` null: back to the list. */
 export async function openView({ project = null, shot = null }: { project?: string | null; shot?: string | null } = {}): Promise<View> {
   if (!project) {
     engine.view = null;
+    keepView({ project: null, shot: null });
     tellAll({ type: "open", project: null, shot: null });
     await showCentre(null).catch(() => {});
     return currentView();
   }
   const p = readProject(project);
-  const s = shot ?? p.shots[0]?.id ?? null;
+  // no shot asked for: the one Loranze AI is working on in this project, else the first
+  const held = engine.hold?.key.startsWith(`${project}/`) ? engine.hold.key.slice(project.length + 1) : null;
+  const s = shot ?? held ?? p.shots[0]?.id ?? null;
   if (s) await use(project, s, () => writeManifest(project, s));
   await showCentre(p.stage).catch(() => {});
   engine.view = { project, shot: s };
+  keepView(engine.view);
   tellAll({ type: "open", project, shot: s });
   return engine.view;
 }
@@ -403,6 +441,8 @@ interface AiTurn {
   acted: boolean;
   run?: Turn;
   done?: boolean;
+  /** lets Blender's window go to other files again */
+  unhold: () => void;
 }
 const ai = { turns: new Map<string, AiTurn>(), running: new Map<string, string>() };   // running: "project/shot" -> turn id
 
@@ -425,6 +465,9 @@ export async function aiStart(project: string, shot: string, { message, scope = 
   if (ai.running.has(key)) throw new Error("Loranze AI is already working on this shot.");
   const turn = randomBytes(8).toString("hex");
   ai.running.set(key, turn);
+  let unhold: () => void;
+  try { unhold = holdBlender(project, shot, `Loranze AI is working on ${shot.includes("--") ? `the ${shot.split("--")[0]} ${shot.split("--")[1]}` : `shot ${shot}`}.`); }
+  catch (e) { ai.running.delete(key); throw e; }
   let prep;
   try {
     prep = await use(project, shot, async ({ bridge, state }) => {
@@ -433,19 +476,20 @@ export async function aiStart(project: string, shot: string, { message, scope = 
       state.undo.push(n);   // the whole turn is one undo
       return { n, before: await bridge.client.call<Manifest>("manifest"), user: await bridge.client.call<WindowState>("state").catch(() => null) };
     });
-  } catch (e) { ai.running.delete(key); throw e; }
+  } catch (e) { ai.running.delete(key); unhold(); throw e; }
   const allowed = scope ? family(prep.before, scope) : null;
   const blenderPort = engine.bridge?.mcpPort;
-  if (!blenderPort) { ai.running.delete(key); throw new Error("Loranze AI works in Blender's window (BlenderMCP isn't running)."); }
-  const t: AiTurn = { project, shot, key, allowed, scope, n: prep.n, before: prep.before, steps: 0, acted: false };
+  if (!blenderPort) { ai.running.delete(key); unhold(); throw new Error("Loranze AI works in Blender's window (BlenderMCP isn't running)."); }
+  const t: AiTurn = { project, shot, key, allowed, scope, n: prep.n, before: prep.before, steps: 0, acted: false, unhold };
   ai.turns.set(turn, t);
   const name = (id: string) => prep.before.objects.find((o) => o.id === id)?.name ?? id;
   // what the user has selected in Blender's window, beyond the one thing the turn is about
   const others = (prep.user?.selected ?? []).filter((i) => i !== scope).map((i) => `"${name(i)}"`);
   const seeing = others.length ? `\nAlso selected in Blender: ${others.join(", ")}.` : "";
-  const prompt = scope
+  const where = `\n\nYou are working in the file Blender has open (${path.basename(path.dirname(fileOf(project, shot)))}/${path.basename(fileOf(project, shot))}). Never open, load, revert or "save as" another .blend file: Loranze saves this one for you.`;
+  const prompt = (scope
     ? `The user selected "${name(scope)}" at frame ${prep.before.scene.frame}. Change ONLY it (and its parts: ${[...allowed!].map((i) => `"${name(i)}"`).join(", ")}).${seeing}\n\nTheir request: ${message}`
-    : `Frame ${prep.before.scene.frame}. The request is about the whole shot.${seeing}\n\nTheir request: ${message}`;
+    : `Frame ${prep.before.scene.frame}. The request is about the whole shot.${seeing}\n\nTheir request: ${message}`) + where;
   tell(key, { type: "ai", phase: "start", turn, scope, message });
   let style = null;
   try { style = readProject(project).style; } catch { /* no style */ }
@@ -466,8 +510,20 @@ async function finish(turn: string, ev: Extract<TurnEvent, { type: "done" | "err
   const t = ai.turns.get(turn);
   if (!t || t.done) return;
   t.done = true;
+  let moved: string | null = null;
   const outcome = await use(t.project, t.shot, async ({ bridge, state }) => {
     const after = await bridge.client.call<Manifest>("manifest");
+    const file = fileOf(t.project, t.shot);
+    if (after.file && path.resolve(after.file) !== path.resolve(file)) {
+      // the turn opened another file itself: Blender's window goes back to this shot as it was before the turn
+      moved = after.file;
+      await bridge.client.call("open", { path: file });
+      await bridge.client.call("restore", { n: t.n });
+      state.undo = state.undo.filter((x) => x !== t.n);
+      engine.seen = null;
+      await writeManifest(t.project, t.shot);
+      return { changed: [], outside: [], reverted: true, undo: state.undo.length };
+    }
     const was = new Map(t.before.objects.map((o) => [o.id, JSON.stringify(o)]));
     const now = new Map(after.objects.map((o) => [o.id, JSON.stringify(o)]));
     const changed = [...new Set([...was.keys(), ...now.keys()])].filter((id) => was.get(id) !== now.get(id));
@@ -485,10 +541,14 @@ async function finish(turn: string, ev: Extract<TurnEvent, { type: "done" | "err
     await bridge.client.call("save");
     await writeManifest(t.project, t.shot);
     return { changed: reverted ? [] : changed, outside, reverted, undo: state.undo.length };
+  }).finally(() => {
+    // whatever happened, the shot is free again: Blender's window may move, and a new turn may start
+    t.unhold();
+    ai.running.delete(t.key);
+    ai.turns.delete(turn);
   });
-  ai.running.delete(t.key);
-  ai.turns.delete(turn);
-  if (ev.type === "error") tell(t.key, { type: "ai", phase: "error", turn, message: ev.message, limit: ev.limit, stopped: ev.stopped, ...outcome });
+  if (moved) tell(t.key, { type: "ai", phase: "error", turn, message: `Loranze AI opened another file (${path.basename(moved)}) instead of working in this one, so its turn was undone. Ask again.`, ...outcome });
+  else if (ev.type === "error") tell(t.key, { type: "ai", phase: "error", turn, message: ev.message, limit: ev.limit, stopped: ev.stopped, ...outcome });
   else tell(t.key, { type: "ai", phase: "done", turn, text: ev.text, cost: ev.cost, ms: ev.ms, ...outcome });
 }
 

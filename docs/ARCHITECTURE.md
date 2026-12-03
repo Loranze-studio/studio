@@ -35,7 +35,7 @@ simple UI.
 A video goes through five stages, Story → Characters → World → Animate → Studio (docs/PIPELINE.md). In Story the AI
 has no tools: it answers with a `loranze-story` block, which the core checks and writes to the project's board.
 
-## Five rules
+## Six rules
 1. **The AI never talks to Blender directly.** It uses Loranze's tools, so every change can be fenced, logged and
    undone.
 2. **One window, Blender's; Blender draws.** Loranze never copies the scene: Blender's own 3D view is in the middle,
@@ -58,3 +58,10 @@ has no tools: it answers with a `loranze-story` block, which the core checks and
      step in Blender's Ctrl+Z.
 4. **The AI is the user's Claude Code with BlenderMCP's tools** (scene info, look, Python in Blender, assets). Loranze
    adds its brief and the project's style, snapshots before each turn, and checks the scope afterwards.
+   BlenderMCP works on whatever file Blender has open, so **a turn holds Blender's window on its shot**: until it
+   ends, nothing may open another file (another shot, a set, a character, Make again); the studio is told "Loranze
+   AI is working on shot s3. Wait for it to finish, or stop it." If the turn opens another file itself, it is undone.
+6. **The project folder is the truth.** What is being made (running work and its progress, what finished, failed or
+   was interrupted, money spent) is written to the project's `production/` folder as it happens, from the events the
+   stages already send; Mission Control reads only that. When Loranze starts, work left running is marked
+   interrupted, and the window goes back to the video and shot that were open (`~/Loranze/.state/view.json`).

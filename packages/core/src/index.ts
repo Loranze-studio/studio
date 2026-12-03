@@ -7,3 +7,4 @@ export * from "./library.ts";
 export * from "./characters.ts";
 export * from "./sets.ts";
 export * from "./animate.ts";
+export * from "./production.ts";

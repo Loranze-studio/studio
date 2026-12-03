@@ -17,7 +17,8 @@ import { animateAll, animateShot, makeShot, makeShots, openShot, readAnimate, st
 import { buildSet, keepSetHere, librarySetThumb, readSets, selectSet, setThumb, showSelectedSet, useSet } from "./sets.ts";
 import { readRender, renderAll, stopRender } from "./render.ts";
 import { lineFile, readVoice, recordVoice, setVoice, stopRecording, voices } from "./voice.ts";
-import { slotDir, aiStart, aiStop, cameraToView, closeAll, currentView, edit, follow, followAll, goToFrame, manifest, openView, placeWindow, play, preview, select, setObject, startHub, status, undo, windowUi } from "./shots.ts";
+import { readProduction, recoverProduction } from "./production.ts";
+import { lastView, slotDir, aiStart, aiStop, cameraToView, closeAll, currentView, edit, follow, followAll, goToFrame, manifest, openView, placeWindow, play, preview, select, setObject, startHub, status, undo, windowUi } from "./shots.ts";
 
 const STUDIO = process.env.LORANZE_STUDIO_DIR || path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../apps/studio/dist");
 const TOKEN = process.env.LORANZE_TOKEN || randomBytes(24).toString("hex");
@@ -50,15 +51,27 @@ function file(res: ServerResponse, p: string, root: string, req: IncomingMessage
 }
 const cookieToken = (req: IncomingMessage) => /(?:^|;\s*)loranze_token=([a-f0-9]+)/.exec(req.headers.cookie ?? "")?.[1];
 
+/** Open a project (or a shot of it); with no shot, Blender's window shows what the project's stage works on. */
+async function openAndShow(b: { project?: string | null; shot?: string | null }) {
+  const v = await openView(b);
+  if (v.project && !b.shot) {
+    const st = readProject(v.project).stage;
+    if (st === "characters") showSelected(v.project);
+    if (st === "world") await showSelectedSet(v.project);
+  }
+  return v;
+}
+
 /** [method, path, handler]: the path's captures (project, shot…) and the POST body; the answer is sent as JSON. */
 type Route = ["GET" | "POST", RegExp, (m: string[], b: Raw) => unknown];
 const routes: Route[] = [
   ["GET", /^\/api\/projects$/, () => listProjects()],
   ["GET", /^\/api\/view$/, () => currentView()],
-  ["POST", /^\/api\/view$/, async (_m, b) => { const v = await openView(b); if (v.project && !b.shot) { const st = readProject(v.project).stage; if (st === "characters") showSelected(v.project); if (st === "world") await showSelectedSet(v.project); } return v; }],
+  ["POST", /^\/api\/view$/, (_m, b) => openAndShow(b)],
   ["POST", /^\/api\/projects$/, (_m, b) => createProject(b)],
   ["GET", /^\/api\/projects\/([a-z0-9-]+)$/, ([p]) => ({ ...readProject(p), stages: stageStatus(p) })],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/stage$/, async ([p], b) => { const r = await setStage(p, b.stage); if (b.stage === "characters") showSelected(p); if (b.stage === "world") await showSelectedSet(p).catch(() => {}); return r; }],
+  ["GET", /^\/api\/projects\/([a-z0-9-]+)\/production$/, ([p]) => readProduction(p)],
   ["GET", /^\/api\/projects\/([a-z0-9-]+)\/story$/, ([p]) => readStory(p)],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/story$/, ([p], b) => writeStory(p, b)],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/story\/undo$/, ([p]) => storyUndo(p)],
@@ -166,6 +179,9 @@ const server = createServer(async (req, res) => {
   }
 });
 
+// work that was running when Loranze last stopped won't finish now: the projects' records say so
+recoverProduction();
+
 const port = Number(process.env.LORANZE_PORT) || 0;
 server.listen(port, "127.0.0.1", () => {
   const p = (server.address() as AddressInfo).port;
@@ -175,7 +191,12 @@ server.listen(port, "127.0.0.1", () => {
   prepareBlenderMcp().then((ok) => { if (!ok) console.error("BlenderMCP's server couldn't be set up (is uv installed?): Loranze AI won't work."); });
   // the hub: Loranze opens as one window, Blender's, with the studio inside it (LORANZE_HUB=0: the studio in a browser)
   if (process.env.LORANZE_HUB !== "0" && process.env.LORANZE_BLENDER_MODE !== "hidden") {
-    startHub(`http://127.0.0.1:${p}/?t=${TOKEN}`).catch((e) => { console.error(`Couldn't open Blender: ${e.message}`); process.exit(1); });
+    startHub(`http://127.0.0.1:${p}/?t=${TOKEN}`)
+      .then(async () => {   // back to the video (and shot) that was open when Loranze last ran
+        const v = lastView();
+        if (v) await openAndShow(v).catch(() => openAndShow({ project: v.project }).catch(() => {}));
+      })
+      .catch((e) => { console.error(`Couldn't open Blender: ${e.message}`); process.exit(1); });
   }
 });
 const quit = async () => { await closeAll(); process.exit(0); };

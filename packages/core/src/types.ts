@@ -454,6 +454,55 @@ export interface ShotStatus {
   version: number;
 }
 
+// ---------- production/: what is being made, as the project folder records it ----------
+
+/** A kind of work Loranze does for a project (one AI turn, one render, one recording…). */
+export type WorkKind = "shot-ai" | "story-ai" | "cast-ai" | "voice" | "render" | "animate-all" | "make-shot" | "build-character" | "build-set";
+/** `interrupted`: Loranze stopped (or crashed) while it ran; nothing finished it. */
+export type WorkStatus = "running" | "done" | "failed" | "stopped" | "interrupted";
+export interface Work {
+  /** kind and target, e.g. "shot-ai:s3", "render", "build-character:alfie" (one of each runs at a time) */
+  id: string;
+  kind: WorkKind;
+  stage: Stage;
+  label: string;
+  status: WorkStatus;
+  started: string;
+  ended?: string;
+  progress?: { done: number; total: number };
+  /** what it is doing now ("Working in Blender", "shot s4") */
+  note?: string;
+  error?: string;
+  /** dollars, when the AI reports them */
+  cost?: number;
+}
+/** production/state.json */
+export interface ProductionState {
+  updated: string;
+  running: Work[];
+  /** the last finished work, newest first */
+  recent: Work[];
+  spent: { ai_usd: number };
+}
+/** One line of production/events.jsonl. */
+export interface ProductionEvent {
+  t: string;
+  /** "start" | "end" | "step" | "stage" | "story" | "note" */
+  kind: string;
+  stage?: Stage;
+  work?: string;
+  text: string;
+}
+/** GET /api/projects/:p/production: everything Mission Control shows, read from the project folder. */
+export interface Production extends ProductionState {
+  stage: Stage;
+  stages: StageState[];
+  /** the newest last */
+  events: ProductionEvent[];
+  /** what Blender's window holds, and what holds it (an AI turn), if anything */
+  blender: { open: View; held: string | null };
+}
+
 // ---------- what the studio hears (/api/events) ----------
 
 /** How an AI turn on a shot ended: what changed, and whether the fence put it all back. */
