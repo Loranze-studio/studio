@@ -195,8 +195,11 @@ def _draw_view3d_header(self, context):
     layout.separator_spacer()
     sh = context.space_data.shading
     row = layout.row(align=True)
-    row.prop_enum(sh, "type", "SOLID", text="Simple")
-    row.prop_enum(sh, "type", "MATERIAL", text="Real look")
+    # Blender's four ways to show the 3D view, in plain words (the one in use is lit):
+    # Lines: only the edges (see through everything); Simple: plain colours, fastest; Real look: materials and
+    # textures under a neutral studio light; Final: the shot's own lights, sky and shadows, as it will render
+    for kind, label in (("WIREFRAME", "Lines"), ("SOLID", "Simple"), ("MATERIAL", "Real look"), ("RENDERED", "Final")):
+        row.prop_enum(sh, "type", kind, text=label)
 
 
 def install():

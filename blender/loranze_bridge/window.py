@@ -17,6 +17,7 @@ _rev = {"n": 0}            # goes up whenever the scene changes (edits in the wi
 
 # ---------- watching ----------
 
+@bpy.app.handlers.persistent   # kept when another shot's file opens (Blender drops plain handlers on load)
 def _on_change(scene, depsgraph):
     if bpy.context.screen and bpy.context.screen.is_animation_playing:
         return   # playback changes every frame: the frame is reported on its own, not as an edit
@@ -87,7 +88,7 @@ def _override():
 
 WS = "Loranze"
 PANEL_AREA = "TEXT_EDITOR"   # what Blender has under a panel (never seen: the web view covers it)
-SIDES = ("left", "right", "bottom")
+SIDES = ("left", "right", "bottom", "center")   # center: a page over the 3D view itself (the Story board), when shown
 _ui = {"want": "simple", "panels": {}, "views": {}, "error": None, "fresh": False}
 # panels: side -> {"url", "size"} (points: width for left/right, height for bottom); views: side -> WebPanel
 
@@ -252,7 +253,7 @@ def _place_panels(win):
         _ui["error"] = "the studio inside Blender's window is Mac-only for now"
         return
     from .webpanel_mac import WebPanel
-    areas = {}
+    areas, v3d = {}, None
     if _is_loranze(win):
         v3d = _main_view(win.screen)
         if v3d is not None:
@@ -261,8 +262,10 @@ def _place_panels(win):
     for side, spec in _ui["panels"].items():
         view = _ui["views"].get(side)
         if view is None:
+            if side == "center" and not spec["show"]:
+                continue   # made the first time it is shown
             view = _ui["views"][side] = WebPanel(spec["url"])
-        a = areas.get(side)
+        a = (v3d if spec["show"] else None) if side == "center" else areas.get(side)
         if a is None:
             view.show(False)
             continue
@@ -287,14 +290,15 @@ def ui(simple=True):
 
 def panels(panels):
     """Put Loranze's studio inside Blender's window: `panels` is {side: {"url", "size"}} for left / right / bottom
-    (size in points: the width, or the bottom's height)."""
+    (size in points: the width, or the bottom's height), and center: {"url", "show"}, a page over the whole 3D view,
+    shown only while `show` is true."""
     if bpy.app.background:
         raise ValueError("the studio panels need Blender's window")
     for side, spec in panels.items():
         if side not in SIDES:
-            raise ValueError(f"a panel goes left, right or bottom, not {side!r}")
+            raise ValueError(f"a panel goes left, right, bottom or center, not {side!r}")
         old = _ui["panels"].get(side)
-        _ui["panels"][side] = {"url": spec["url"], "size": int(spec.get("size", 300))}
+        _ui["panels"][side] = {"url": spec["url"], "size": int(spec.get("size", 300)), "show": bool(spec.get("show", True))}
         view = _ui["views"].get(side)
         if view is not None and old and old["url"] != spec["url"]:
             view.load(spec["url"])

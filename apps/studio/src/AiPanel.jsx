@@ -4,6 +4,7 @@
 // Undo.
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
+import { onEvent } from "./events.js";
 
 export function AiPanel({ project, shot, selected, selectedName, onDone, onUndo }) {
   const [text, setText] = useState("");
@@ -15,10 +16,8 @@ export function AiPanel({ project, shot, selected, selectedName, onDone, onUndo 
   const working = turn && !turn.outcome && !turn.error;
 
   useEffect(() => {
-    const es = new EventSource(`/api/projects/${project}/shots/${shot}/events`);
-    es.onmessage = (m) => {
-      const ev = JSON.parse(m.data);
-      if (ev.type !== "ai") return;
+    return onEvent((ev) => {
+      if (ev.type !== "ai" || ev.project !== project || ev.shot !== shot) return;
       setTurn((t) => {
         if (ev.phase === "start") return { message: ev.message, scope: ev.scope, steps: [], reply: "" };
         if (!t) return t;
@@ -30,8 +29,7 @@ export function AiPanel({ project, shot, selected, selectedName, onDone, onUndo 
         return t;
       });
       if (ev.phase === "done" || ev.phase === "error") onDone?.(ev);
-    };
-    return () => es.close();
+    });
   }, [project, shot]);
 
   useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }); }, [turn]);

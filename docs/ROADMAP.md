@@ -20,14 +20,22 @@
 - **Proof:** two Toon Shorts made end to end in Blender by Loranze AI ("The Old Pot"; part 1 of "The Prisoner Who
   Tunneled Into a Bank").
 
+- **The flow, stage 1 (2026-12-02):** the five stages (Story → Characters → World → Animate → Studio, see
+  docs/PIPELINE.md) on a stage bar with ticks and "needs"; the Story stage: a conversation with Loranze AI (no
+  tools) about the topic, the audience, the catch and three hooks, writing the script and the shot cards onto a board
+  that covers Blender's 3D view; the board editable by hand, with its own undo. Project format 2.
+
 ## Next
+0. **The flow, stages 2-5** (docs/PIPELINE.md): the shared library (`~/Loranze/library`: characters, sets, props,
+   materials, textures, linked with relative paths; "change everywhere" or "just this video"; locking a finished
+   video), then Characters (with their materials), World (with its textures), Animate (rigging, then shots from the
+   cards) and Studio (play-through, audio, render).
 1. **Render quality options:** Normal / Better / Best (samples, shadows, volumetric light, resolution), with a render
    progress bar ("frame 312 of 538 · 4 min left") and the time estimated before you start. Preview renders always fast.
 2. **Characters:** faces read clean white (lit, never grey); proportions and arm lengths checked automatically against
    the style; brows that read at a distance.
 3. **Camera:** in Toon Shorts the camera never stays still: every shot gets a creep, push or glide, and the AI checks it.
-4. **Story → finished video:** one prompt to a storyboard, shots built by the AI, voice and music, the final MP4, timed
-   and costed (step 5 of the plan).
+4. **Story → finished video:** the flow above, end to end: voice and music, the final MP4, timed and costed.
 5. **The desktop app:** one download for Mac (Blender and Claude Code set up for you, Loranze's icon and name), then
    Windows (the studio's panels there use WebView2).
 6. **2D:** Grease Pencil drawing in Blender's window, with Loranze's tool bar.

@@ -11,6 +11,15 @@ import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const BRIEF = readFileSync(path.join(HERE, "brief.md"), "utf8");
+/** The Story stage's brief: a conversation about the video, with no tools (Loranze writes the board from its answer). */
+export const STORY_BRIEF = readFileSync(path.join(HERE, "story-brief.md"), "utf8");
+/** The wizard's first step: finding the topic, with web search. */
+export const TOPIC_BRIEF = readFileSync(path.join(HERE, "topic-brief.md"), "utf8");
+/** The Characters stage's brief: designing each cast member's look (Loranze builds them from the answer). */
+export const CAST_BRIEF = readFileSync(path.join(HERE, "cast-brief.md"), "utf8");
+const BRIEFS = { blender: BRIEF, story: STORY_BRIEF, topic: TOPIC_BRIEF, cast: CAST_BRIEF };
+/** The only tools a topic turn has: searching and reading the web. */
+const WEB_TOOLS = ["WebSearch", "WebFetch"];
 export const BLENDERMCP_DIR = path.resolve(HERE, "../../vendor/blender-mcp");
 /** uv runs BlenderMCP's server from its own locked project; its environment lives in ~/Loranze/.runtime. */
 const UV = [process.env.LORANZE_UV, path.join(homedir(), ".local/bin/uv"), "/opt/homebrew/bin/uv", "/usr/local/bin/uv"].find((p) => p && existsSync(p)) ?? "uv";
@@ -37,6 +46,8 @@ const SAY = {
   search_assets: (a) => `Looking for ${a.query ?? "assets"}`, import_asset: () => "Bringing in an asset", generate_3d: () => "Making a 3D model",
   generate_image: () => "Making an image", generate_video: () => "Making a video", generate_gaussian_world: () => "Making a world",
   get_addon_status: () => "Checking Blender",
+  WebSearch: (a) => `Searching the web: ${a.query ?? ""}`,
+  WebFetch: (a) => { try { return `Reading ${new URL(a.url).hostname.replace(/^www\./, "")}`; } catch { return "Reading a page"; } },
 };
 
 /**
@@ -45,9 +56,9 @@ const SAY = {
  */
 /** The style's own brief (styles/<style>/director.md), added after Loranze's, if the project has a style. */
 export const STYLES_DIR = path.resolve(HERE, "../../styles");
-export function styleBrief(style) {
+export function styleBrief(style, mode = "blender") {
   if (!style || !/^[a-z0-9-]+$/.test(style)) return "";
-  const f = path.join(STYLES_DIR, style, "director.md");
+  const f = path.join(STYLES_DIR, style, { blender: "director.md", cast: "characters.md" }[mode] ?? "story.md");
   return existsSync(f) ? `\n\n# This project's style\n\n${readFileSync(f, "utf8")}` : "";
 }
 
@@ -60,17 +71,27 @@ function logAi(cwd, text) {
   } catch { /* logging only */ }
 }
 
-export function runTurn({ cwd, prompt, blenderPort, onEvent, style, claude = process.env.LORANZE_CC_BIN || "claude", model = process.env.LORANZE_MODEL || "opus" }) {
+/**
+ * `mode`: "blender" (the shot, with BlenderMCP's tools), "story" (the Story stage: no tools at all, not even
+ * another MCP server; it answers in words and a `loranze-story` block) or "topic" (the new-video wizard's first
+ * step: the same, plus web search and reading pages, to find what's doing well) or "cast" (the Characters stage: no
+ * tools; it answers in words and a `loranze-cast` block of looks, which Loranze builds). Both resume the project's one session, so
+ * what was decided in the story is remembered when the shots are built.
+ */
+export function runTurn({ cwd, prompt, blenderPort, onEvent, style, mode = "blender", claude = process.env.LORANZE_CC_BIN || "claude", model = process.env.LORANZE_MODEL || "opus" }) {
   const agentDir = path.join(cwd, "agent");
   mkdirSync(agentDir, { recursive: true });
   const sessionFile = path.join(agentDir, "session");
   const session = existsSync(sessionFile) ? readFileSync(sessionFile, "utf8").trim() : null;
   const sessionId = session || randomUUID();
   if (!session) writeFileSync(sessionFile, sessionId);
-  const mcp = JSON.stringify({ mcpServers: { blender: blenderMcpServer(blenderPort) } });
+  if (!BRIEFS[mode]) throw new Error(`no AI mode ${mode}`);
+  const blender = mode === "blender", web = mode === "topic";
+  const mcp = JSON.stringify({ mcpServers: blender ? { blender: blenderMcpServer(blenderPort) } : {} });
   const args = ["-p", "--output-format", "stream-json", "--verbose", "--model", model,
-    "--mcp-config", mcp, "--strict-mcp-config", "--tools", "", "--allowedTools", "mcp__blender",
-    "--permission-mode", "dontAsk", "--setting-sources", "", "--append-system-prompt", BRIEF + styleBrief(style),
+    "--mcp-config", mcp, "--strict-mcp-config", "--tools", web ? WEB_TOOLS.join(",") : "",
+    ...(blender ? ["--allowedTools", "mcp__blender"] : web ? ["--allowedTools", ...WEB_TOOLS] : []),
+    "--permission-mode", "dontAsk", "--setting-sources", "", "--append-system-prompt", BRIEFS[mode] + styleBrief(style, mode),
     ...(session ? ["--resume", sessionId] : ["--session-id", sessionId])];
   const env = { ...process.env };
   for (const k of Object.keys(env)) if (k.startsWith("ANTHROPIC_")) delete env[k];   // the subscription, never a key

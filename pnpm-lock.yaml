@@ -26,6 +26,8 @@ importers:
 
   packages/agent: {}
 
+  packages/audio: {}
+
   packages/blender: {}
 
   packages/core:
@@ -33,6 +35,9 @@ importers:
       '@loranze/agent':
         specifier: workspace:*
         version: link:../agent
+      '@loranze/audio':
+        specifier: workspace:*
+        version: link:../audio
       '@loranze/blender':
         specifier: workspace:*
         version: link:../blender

@@ -37,7 +37,8 @@ and [docs/BRIDGE_PROTOCOL.md](docs/BRIDGE_PROTOCOL.md).
 - Blender 4.2 or later. 4.5 LTS is recommended, and the app can install it.
 - [Claude Code](https://claude.com/claude-code), signed in. Loranze runs it as your AI. Check Anthropic's terms for your
   plan.
-- Optional: an ElevenLabs key (voice, music, sound effects).
+- Optional: an ElevenLabs key, for the voice. Put `ELEVENLABS_API_KEY=…` in `~/Loranze/.env`; it's never stored in
+  a project or the repo.
 
 ## Licence
 GPL-3.0-or-later. See [LICENSE](LICENSE). Blender is a trademark of the Blender Foundation; Loranze is not made by or

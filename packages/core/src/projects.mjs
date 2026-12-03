@@ -5,13 +5,15 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFi
 import { homedir } from "node:os";
 import path from "node:path";
 
-export const FORMAT = 1;
+export const FORMAT = 2;
+/** The five stages of a video, in order (docs/PIPELINE.md). */
+export const STAGES = ["story", "characters", "world", "animate", "studio"];
 export const home = () => process.env.LORANZE_HOME || path.join(homedir(), "Loranze");
 export const projectsDir = () => path.join(home(), "projects");
 
-const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "untitled";
-const readJson = (p, fallback = null) => { try { return JSON.parse(readFileSync(p, "utf8")); } catch { return fallback; } };
-const writeJson = (p, v) => { mkdirSync(path.dirname(p), { recursive: true }); writeFileSync(p, JSON.stringify(v, null, 2) + "\n"); };
+export const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "untitled";
+export const readJson = (p, fallback = null) => { try { return JSON.parse(readFileSync(p, "utf8")); } catch { return fallback; } };
+export const writeJson = (p, v) => { mkdirSync(path.dirname(p), { recursive: true }); writeFileSync(p, JSON.stringify(v, null, 2) + "\n"); };
 
 /** A project's folder from its slug; refuses anything that would leave the projects folder. */
 export function projectPath(id) {
@@ -32,11 +34,12 @@ export function listProjects() {
 }
 
 export function createProject({ title, style = "toon-shorts", frame = "9:16", fps = 24 }) {
+  title = String(title ?? "").trim() || "Untitled video";   // the wizard names it after its topic
   let id = slug(title);
   while (existsSync(projectPath(id))) id = `${slug(title)}-${randomBytes(2).toString("hex")}`;
   const dir = projectPath(id);
   for (const sub of ["story", "cast", "sets", "shots", "audio", "memory", "agent", "renders"]) mkdirSync(path.join(dir, sub), { recursive: true });
-  const meta = { format: FORMAT, id: `p_${randomBytes(6).toString("hex")}`, title, style, frame, fps, created: new Date().toISOString() };
+  const meta = { format: FORMAT, id: `p_${randomBytes(6).toString("hex")}`, title, style, frame, fps, stage: "story", uses: [], created: new Date().toISOString() };
   writeJson(path.join(dir, "loranze.json"), meta);
   writeJson(path.join(dir, "story", "storyboard.json"), { scenes: [], lines: [] });
   return { ...meta, uid: meta.id, id };
@@ -51,7 +54,10 @@ export function readProject(id) {
     ? readdirSync(shotsDir).filter((s) => existsSync(path.join(shotsDir, s, "shot.blend"))).sort()
         .map((s) => ({ id: s, ...readJson(path.join(shotsDir, s, "shot.json"), {}), hasPreview: existsSync(path.join(shotsDir, s, "previews", "frame.png")) }))
     : [];
-  return { ...meta, uid: meta.id, id, storyboard: readJson(path.join(dir, "story", "storyboard.json"), { scenes: [], lines: [] }), shots };
+  // format 1 had no stages: a project with shots is being animated, one without is still a story; and everything
+  // it uses is its own (no library)
+  const stage = STAGES.includes(meta.stage) ? meta.stage : shots.length ? "animate" : "story";
+  return { ...meta, uid: meta.id, id, stage, uses: meta.uses ?? [], storyboard: readJson(path.join(dir, "story", "storyboard.json"), { scenes: [], lines: [] }), shots };
 }
 
 /** Make a shot from an existing .blend file (copied in; the original is never changed). */
@@ -65,4 +71,25 @@ export function importShot(project, { from, id, what = "" }) {
   copyFileSync(from, path.join(dir, "shot.blend"));
   writeJson(path.join(dir, "shot.json"), { what, imported: path.basename(from), created: new Date().toISOString() });
   return sid;
+}
+
+/** Change a project's stage (which part of the flow it is in). Any stage can be opened at any time. */
+export function writeStage(id, stage) {
+  if (!STAGES.includes(stage)) throw new Error(`no stage ${stage}`);
+  const f = path.join(projectPath(id), "loranze.json");
+  const meta = readJson(f);
+  if (!meta) throw new Error(`no project ${id}`);
+  writeJson(f, { ...meta, stage });
+  return stage;
+}
+
+/** Rename a project (its title; the folder and id never change). */
+export function writeTitle(id, title) {
+  const t = String(title ?? "").trim().slice(0, 160);
+  if (!t) throw new Error("a title can't be empty");
+  const f = path.join(projectPath(id), "loranze.json");
+  const meta = readJson(f);
+  if (!meta) throw new Error(`no project ${id}`);
+  writeJson(f, { ...meta, title: t });
+  return t;
 }

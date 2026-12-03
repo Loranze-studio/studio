@@ -1,14 +1,23 @@
 // The studio. Inside Blender's window (the hub) it is three panels around Blender's 3D view, each its own page:
-// ?embed=left (projects, shots, what's in the shot), ?embed=right (the inspector and Loranze AI) and ?embed=bottom
-// (the timeline). In a browser (LORANZE_HUB=0) the same three parts sit on one page. They agree through the
+// ?embed=left (projects, the stages, shots, what's in the shot), ?embed=right (the inspector and Loranze AI) and
+// ?embed=bottom (the timeline); plus ?embed=center, a page over the 3D view itself in the stages that don't work in
+// 3D (Story: the board). In a browser (LORANZE_HUB=0) the same parts sit on one page. They agree through the
 // Loranze service: it holds what is open, and streams what happens (in Blender, and in the other panels).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api.js";
+import { onEvent } from "./events.js";
 import { AiPanel } from "./AiPanel.jsx";
 import { Inspector } from "./Inspector.jsx";
 import { Timeline } from "./Timeline.jsx";
+import { StageBar, StageNeeds } from "./StageBar.jsx";
+import { StoryBoard, useStory } from "./StoryBoard.jsx";
+import { StoryChat } from "./StoryChat.jsx";
+import { CastList, CastPanel } from "./CastBoard.jsx";
+import { SetHead, SetsList, isSet } from "./WorldBoard.jsx";
+import { ShotHead, ShotsList } from "./AnimateBoard.jsx";
+import { StudioBoard } from "./StudioBoard.jsx";
 import { ROLES, fold, shape } from "./structure.js";
-const PART = new URLSearchParams(location.search).get("embed");   // "left" | "right" | "bottom" | null (browser)
+const PART = new URLSearchParams(location.search).get("embed");   // "left" | "right" | "bottom" | "center" | null (browser)
 
 /** Everything the parts share: what is open, the scene list, the selection, the frame, and the actions. */
 function useStudio() {
@@ -61,19 +70,26 @@ function useStudio() {
   const here = useRef({});
   here.current = { id, shot, refresh };
   useEffect(() => {
-    const es = new EventSource("/api/events");
-    es.onmessage = (msg) => {
-      const ev = JSON.parse(msg.data), h = here.current;
+    return onEvent((ev) => {
+      const h = here.current;
       if (ev.type === "open") { setView({ project: ev.project, shot: ev.shot }); return; }
+      // the project's stage, and what each stage needs (the story changed, or another panel moved on)
+      if ((ev.type === "stage" || ev.type === "story") && ev.project === h.id) {
+        setProject((p) => p && { ...p, stage: ev.stage ?? p.stage, stages: ev.stages ?? p.stages, title: ev.title ?? p.title });
+        return;
+      }
       if (ev.project !== h.id || ev.shot !== h.shot) return;
       if (ev.type === "selection") setSelected(ev.active ?? ev.selected[0] ?? null);
       else if (ev.type === "frame") { setFrame(ev.frame); setPlaying(ev.playing); }
       else if (ev.type === "changed") h.refresh();
       else if (ev.type === "ai" && (ev.phase === "done" || ev.phase === "error")) h.refresh();
-    };
-    return () => es.close();
+    });
   }, []);
 
+  const onStage = (stage) => doing(null, async () => {
+    const r = await api.stage(id, stage);
+    setProject((p) => p && { ...p, stage: r.stage, stages: r.stages });
+  });
   const open = (project, s = null) => doing(project ? "Opening it in Blender…" : null, () => api.openView(project, s).then(setView));
   /** Pick something here: Blender selects it too (and so does every other panel). */
   const pick = (oid, focus = false) => {
@@ -125,7 +141,7 @@ function useStudio() {
   const entry = m?.objects.find((o) => o.id === selected) ?? null;
   return {
     view, id, shot, project, reloadProject, m, frame, playing, selected, undoCount, busy, err, setErr, rendered, setRendered,
-    names, entry, doing, open, pick, onSet, onUndo, onEdit, onSeek, togglePlay, onRender, onCameraToView,
+    names, entry, doing, open, pick, onStage, onSet, onUndo, onEdit, onSeek, togglePlay, onRender, onCameraToView,
   };
 }
 
@@ -147,7 +163,6 @@ function Projects({ onOpen }) {
   useEffect(() => { api.projects().then(setList).catch((e) => setErr(e.message)); }, []);
   const create = async (e) => {
     e.preventDefault();
-    if (!title.trim()) return;
     try { const p = await api.createProject(title.trim(), "toon-shorts"); onOpen(p.id); } catch (x) { setErr(x.message); }
   };
   return (
@@ -161,8 +176,8 @@ function Projects({ onOpen }) {
       </ul>
       {list && !list.length && <p className="muted">No projects yet.</p>}
       <form className="add" onSubmit={create}>
-        <input placeholder="A new video's title" value={title} onChange={(e) => setTitle(e.target.value)} />
-        <button className="btn" disabled={!title.trim()}>New</button>
+        <input placeholder="Title (optional: the topic names it)" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <button className="btn">New video</button>
       </form>
       {err && <p className="danger">{err}</p>}
     </div>
@@ -270,8 +285,15 @@ function Left({ st }) {
         <button className="btn ghost" onClick={() => st.open(null)} title="Your projects">←</button>
         <strong className="title">{st.project?.title ?? st.id}</strong>
       </header>
+      <StageBar stage={st.project?.stage} stages={st.project?.stages} onPick={st.onStage} busy={!!st.busy} />
       <Status st={st} />
+      {st.project?.stage === "story" ? <Scenes id={st.id} /> : st.project?.stage === "characters" ? <CastList id={st.id} /> : st.project?.stage === "world" ? (
+        <div className="part-body"><SetsList id={st.id} openShot={st.shot} />{isSet(st.shot) && <><h3>In this set</h3><Outline st={st} /></>}</div>
+      ) : st.project?.stage === "animate" && st.project?.storyboard?.scenes?.length ? (
+        <div className="part-body"><ShotsList id={st.id} open={st.shot} />{st.shot && !isSet(st.shot) && <><h3>In this shot</h3><Outline st={st} /></>}</div>
+      ) : (
       <div className="part-body">
+        <StageNeeds stage={st.project?.stage} stages={st.project?.stages} />
         <h3>Shots</h3>
         <ul className="list">
           {st.project?.shots.map((s) => <li key={s.id}><button className={s.id === st.shot ? "on" : ""} onClick={() => st.open(st.id, s.id)}>{s.id}</button></li>)}
@@ -282,13 +304,67 @@ function Left({ st }) {
         </form>
         <Outline st={st} />
       </div>
+      )}
     </>
+  );
+}
+
+/** The new-video wizard's three steps; a step already reached can be opened again. */
+function WizardSteps({ id, step, story }) {
+  const at = ["topic", "story", "voice"].indexOf(step);
+  const steps = [["topic", story.brief.topic ? `Topic: ${story.brief.topic}` : "Find the topic"], ["story", "Write the story"], ["voice", "The voice"]];
+  const go = (s) => api.writeStory(id, { step: s }).catch(() => {});
+  return (
+    <ol className="wizard-steps">
+      {steps.map(([s, label], i) => (
+        <li key={s} className={i === at ? "on" : i < at ? "done" : ""}>
+          {i !== at && (i < at || (s === "voice" && story.storyboard.lines.length) || (s === "story" && story.brief.topic))
+            ? <button className="linkish" onClick={() => go(s)}>{label}</button> : label}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** In the Story stage, the left panel lists the scenes and their shots (the board is in the middle). */
+function Scenes({ id }) {
+  const { story } = useStory(id);
+  const sb = story?.storyboard;
+  const step = story?.brief.step;
+  if (step === "topic") {
+    const starred = story.brief.topics.filter((t) => t.starred);
+    return (
+      <div className="part-body">
+        <WizardSteps id={id} step="topic" story={story} />
+        <h3>Starred <span className="muted">{starred.length}</span></h3>
+        {!starred.length && <p className="muted small">Star the topics you like on the board to keep them here.</p>}
+        <ul className="list">{starred.map((t) => <li key={t.id}><div className="scene-row"><strong>{t.title}</strong><span className="muted small">{t.angle}</span></div></li>)}</ul>
+      </div>
+    );
+  }
+  return (
+    <div className="part-body">
+      {step && <WizardSteps id={id} step={step} story={story} />}
+      <h3>Scenes</h3>
+      {!sb?.scenes.length && <p className="muted small">The scenes show here once the story has them.</p>}
+      <ul className="list scenes">
+        {sb?.scenes.map((sc) => (
+          <li key={sc.id}><div className="scene-row"><strong>{sc.title || sc.id}</strong><span className="muted small">{sc.shots.length} shots · {Math.round(sc.shots.reduce((t, x) => t + x.seconds, 0))} s{sc.set ? ` · ${sc.set}` : ""}</span></div></li>
+        ))}
+      </ul>
+      {story?.brief.hook && <><h3>The hook</h3><p className="small">{story.brief.hook}</p></>}
+    </div>
   );
 }
 
 // ---------- right: the shot's controls, the inspector, Loranze AI ----------
 
 function Right({ st }) {
+  if (st.id && st.project?.stage === "story") return <StoryChat project={st.id} />;
+  if (st.id && st.project?.stage === "characters") return <CastPanel id={st.id} />;
+  const storyShots = st.project?.stage === "animate" && st.project?.storyboard?.scenes?.length;
+  if (st.id && storyShots && (!st.shot || isSet(st.shot))) return <div className="part-body"><ShotHead id={st.id} shot={null} /></div>;
+  if (st.id && st.project?.stage === "world" && !isSet(st.shot)) return <div className="part-body"><SetHead id={st.id} shot={null} /></div>;
   if (!st.id || !st.shot) {
     return (
       <div className="part-body welcome">
@@ -309,6 +385,8 @@ function Right({ st }) {
         <button className="btn" disabled={off} onClick={st.onRender} title="Blender renders this frame through the shot camera">Render</button>
       </header>
       <Status st={st} />
+      {isSet(st.shot) && <div className="part-body set-top"><SetHead id={st.id} shot={st.shot} /></div>}
+      {storyShots && !isSet(st.shot) && <div className="part-body set-top"><ShotHead id={st.id} shot={st.shot} /></div>}
       {st.rendered && (
         <figure className="rendered-frame">
           <img src={st.rendered} alt="Blender's render of this frame" />
@@ -327,6 +405,7 @@ function Right({ st }) {
 // ---------- bottom: the timeline ----------
 
 function Bottom({ st }) {
+  if (st.id && st.project?.stage === "characters") return <div className="part-body"><p className="muted small">Characters: pick one on the left; Blender shows it here in the middle. Change its look on the right, by hand or by asking Loranze AI.</p></div>;
   if (!st.m) return <div className="part-body"><p className="muted small">The shot's timeline shows here.</p></div>;
   const m = st.m;
   return (
@@ -339,17 +418,26 @@ function Bottom({ st }) {
   );
 }
 
+// ---------- centre: over the 3D view, in the stages that don't work in 3D ----------
+
+function Centre({ st }) {
+  if (st.id && st.project?.stage === "story") return <StoryBoard id={st.id} title={st.project.title} />;
+  if (st.id && st.project?.stage === "studio") return <StudioBoard id={st.id} title={st.project.title} />;
+  return <div className="viewer empty" />;
+}
+
 export function App() {
   const st = useStudio();
   if (PART === "left") return <div className="part left"><Left st={st} /></div>;
   if (PART === "right") return <div className="part right"><Right st={st} /></div>;
   if (PART === "bottom") return <div className="part bottom"><Bottom st={st} /></div>;
+  if (PART === "center") return <div className="part center"><Centre st={st} /></div>;
   // in a browser: the three parts on one page; the 3D view is Blender's own window
   return (
     <div className="whole">
       <div className="part left"><Left st={st} /></div>
       <div className="centre">
-        <div className="viewer empty">The 3D view is Blender's own window.</div>
+        {st.project?.stage === "story" || st.project?.stage === "studio" ? <Centre st={st} /> : <div className="viewer empty">The 3D view is Blender's own window.</div>}
         <div className="part bottom"><Bottom st={st} /></div>
       </div>
       <div className="part right"><Right st={st} /></div>

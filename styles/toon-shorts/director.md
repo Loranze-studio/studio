@@ -12,6 +12,8 @@ realistic. Vertical 9:16, 24 fps.
 - Default people shot: eye level of the character's FACE (the camera at about the head's centre height), 2.5-3.5 m away,
   tilted 5-10° DOWN. The face sits in the upper third of the frame, the floor line low.
 - Rooms and places: a LOW camera tilted up with the wide lens, so the floor and the top of the wall frame the people.
+- Faces are ALWAYS in frame: every acting character's whole head (the white circle and its marks) stays inside the
+  frame for the whole shot. Close-ups and inserts on hands or objects go wider or lower to keep the face.
 - Close-ups: slightly below the face. One LOW angle for the hero moment.
 - Shot sizes: wide establishing, medium (knees up), close-ups on faces and on the object that matters, inserts.
 - The camera never holds still: slow eased pushes and creeps; a push on the key word. Big moves accelerate.

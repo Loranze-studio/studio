@@ -22,14 +22,18 @@ simple UI.
 |---|---|
 | `blender/loranze_bridge` | inside Blender: IDs, the manifest, changes, previews and picking, snapshots (Python) |
 | `packages/blender` | find or install Blender, start it with its window (or hidden, for the CLI and tests), the bridge client, the `loranze-bridge` CLI |
-| `packages/core` | the project format (docs/PROJECT_FORMAT.md), reading and writing projects, undo |
-| `packages/agent` | start and resume Claude Code sessions, stream their steps, wait out usage limits |
+| `packages/core` | the project format (docs/PROJECT_FORMAT.md), reading and writing projects, undo, the stages and the Story (docs/PIPELINE.md) |
+| `packages/agent` | start and resume Claude Code sessions, stream their steps, wait out usage limits; a Blender turn (BlenderMCP's tools) or a story turn (no tools) |
 | `vendor/blender-mcp` | MCP for Blender (BlenderMCP) 2.4.1, unchanged (GPL-3.0-or-later): the AI's tools, its MCP server (run with `uv`) and its add-on, enabled in Loranze's Blender. See `vendor/blender-mcp/VENDORED.md` |
-| `packages/audio` | narration with word timings, music, sound effects |
+| `packages/audio` | voices: ElevenLabs text to speech with word timings (the key from `~/Loranze/.env`); later music, sound effects and open-source voices |
 | `packages/memory` | the decisions a project has made |
 | `apps/studio` | the UI |
 | `apps/desktop` | the Mac / Windows app: first-run checks, installing Blender, keys in the keychain |
-| `styles/<id>` | a style: STYLE.md (the look), director.md (how the AI builds it), recipes (Blender snippets) |
+| `styles/<id>` | a style: STYLE.md (the look), story.md (what makes a good story in it), director.md (how the AI builds it), recipes (Blender snippets) |
+| `~/Loranze/library` | characters, sets, props, materials and textures shared by every project (planned: docs/PIPELINE.md) |
+
+A video goes through five stages, Story → Characters → World → Animate → Studio (docs/PIPELINE.md). In Story the AI
+has no tools: it answers with a `loranze-story` block, which the core checks and writes to the project's board.
 
 ## Five rules
 1. **The AI never talks to Blender directly.** It uses Loranze's tools, so every change can be fenced, logged and

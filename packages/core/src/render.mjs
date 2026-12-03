@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The Studio stage's "Render all": every shot, in the story's order, rendered by a Blender with no window
+// (blender/render_shot.py: the picture and the recorded voice), then joined into renders/final.mp4.
+// A shot whose file hasn't changed since its last render at the same settings is reused, so after a small change
+// only that shot renders again.
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { BLENDER_DIR, findBlender } from "@loranze/blender";
+import { readAnimate } from "./animate.mjs";
+import { stageStatus } from "./story.mjs";
+import { projectPath, readJson, shotPath, writeJson } from "./projects.mjs";
+import { broadcast, saveOpenShot } from "./shots.mjs";
+
+export const ENGINES = ["eevee", "cycles", "workbench"];
+export const QUALITIES = ["draft", "normal", "best"];
+
+const jobs = new Map();   // project -> the running render: { state, child, stop }
+const rendersDir = (p) => path.join(projectPath(p), "renders");
+const clipOf = (p, id, engine, quality) => path.join(rendersDir(p), "shots", `${id}.${engine}-${quality}.mp4`);
+const FINAL = (p) => path.join(rendersDir(p), "final.mp4");
+
+let blender = null;
+const blenderBin = async () => (blender ??= process.env.LORANZE_BLENDER_BUILD || (await findBlender())?.bin);
+const ffmpeg = (() => { let f; return () => (f ??= spawnSync("ffmpeg", ["-version"]).status === 0 ? "ffmpeg" : ""); })();
+
+/** What the Studio stage shows: the last or running render, and the finished video if there is one. */
+export function readRender(p) {
+  const job = jobs.get(p);
+  const f = FINAL(p);
+  const last = readJson(path.join(rendersDir(p), "final.json"), null);
+  return {
+    running: !!job,
+    ...(job ? job.state : { engine: last?.engine ?? "eevee", quality: last?.quality ?? "draft", shots: [] }),
+    final: existsSync(f) ? { url: `/files/${p}/renders/final.mp4?v=${Math.round(statSync(f).mtimeMs)}`, ...last } : null,
+    engines: ENGINES, qualities: QUALITIES,
+  };
+}
+
+const tell = (p) => broadcast({ type: "render", project: p, render: readRender(p) });
+
+/** Run one Blender with no window; `onLine` hears its output. Resolves with its last words; rejects on failure. */
+function runBlender(job, args, onLine) {
+  return new Promise((res, rej) => {
+    const child = spawn(blender, args, { stdio: ["ignore", "pipe", "pipe"] });
+    job.child = child;
+    let log = "", buf = "";
+    const hear = (d) => {
+      log = (log + d).slice(-8000);
+      buf += d;
+      const lines = buf.split("\n");
+      buf = lines.pop();
+      for (const l of lines) onLine?.(l);
+    };
+    child.stdout.on("data", hear);
+    child.stderr.on("data", hear);
+    child.on("error", rej);
+    child.on("close", (code) => {
+      job.child = null;
+      if (job.stop) return rej(new Error("stopped"));
+      if (code === 0) return res(log);
+      rej(new Error(log.split("\n").filter((l) => /Error|Traceback|line \d+/.test(l)).slice(-3).join(" ") || `Blender stopped (exit ${code})`));
+    });
+  });
+}
+
+/** Join the shots' clips into one MP4: ffmpeg without re-encoding when it's installed, else Blender's sequencer. */
+async function join(p, job, clips, out) {
+  const tmp = out.replace(/\.mp4$/, ".part.mp4");
+  rmSync(tmp, { force: true });
+  if (ffmpeg()) {
+    const list = path.join(rendersDir(p), "shots", "list.txt");
+    writeFileSync(list, clips.map((c) => `file '${c.replace(/'/g, "'\\''")}'`).join("\n") + "\n");
+    const r = spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", list, "-c", "copy", "-movflags", "+faststart", tmp]);
+    if (r.status !== 0) throw new Error(`joining the shots failed: ${String(r.stderr).slice(-300)}`);
+  } else {
+    const spec = path.join(rendersDir(p), "shots", "join.json");
+    writeJson(spec, { clips, out: tmp });
+    await runBlender(job, ["-b", "--factory-startup", "--python", path.join(BLENDER_DIR, "join_shots.py"), "--", spec]);
+  }
+  renameSync(tmp, out);
+}
+
+/** Render every shot in order and join them. Returns at once; progress comes as `render` events. */
+export async function renderAll(p, { engine = "eevee", quality = "draft", fresh = false } = {}) {
+  if (jobs.has(p)) throw new Error("This video is already rendering.");
+  if (!ENGINES.includes(engine)) throw new Error(`engine is one of ${ENGINES.join(", ")}`);
+  if (!QUALITIES.includes(quality)) throw new Error(`quality is one of ${QUALITIES.join(", ")}`);
+  if (!(await blenderBin())) throw new Error("Loranze can't find Blender to render with.");
+  const story = readAnimate(p).shots;
+  const shots = story.filter((s) => existsSync(path.join(shotPath(p, s.id), "shot.blend")));
+  if (!shots.length) throw new Error("There are no shots to render yet: make them in Animate first.");
+  const job = {
+    child: null, stop: false,
+    state: {
+      engine, quality, startedAt: Date.now(), current: null, eta: null, error: null,
+      skipped: story.filter((s) => !shots.includes(s)).map((s) => s.id),
+      shots: shots.map((s) => ({ id: s.id, what: s.what, status: "waiting", frame: 0, frames: null })),
+    },
+  };
+  jobs.set(p, job);
+  await saveOpenShot().catch(() => {});   // what's open in Blender's window, saved, so the render sees it
+  tell(p);
+
+  (async () => {
+    mkdirSync(path.join(rendersDir(p), "shots"), { recursive: true });
+    const clips = [];
+    let framesDone = 0, secondsRendering = 0;
+    try {
+      for (const row of job.state.shots) {
+        const blend = path.join(shotPath(p, row.id), "shot.blend");
+        const clip = clipOf(p, row.id, engine, quality);
+        clips.push(clip);
+        if (!fresh && existsSync(clip) && statSync(clip).mtimeMs > statSync(blend).mtimeMs) {
+          row.status = "reused";
+          tell(p);
+          continue;
+        }
+        row.status = "rendering";
+        job.state.current = row.id;
+        tell(p);
+        const t0 = Date.now();
+        let lastTell = 0;
+        await runBlender(job, ["-b", blend, "--factory-startup", "--python", path.join(BLENDER_DIR, "render_shot.py"), "--", clip + ".part", engine, quality], (l) => {
+          const m = /^LORANZE_FRAME (\d+) (\d+)/.exec(l);
+          if (!m) return;
+          row.frame = +m[1];
+          row.frames = +m[2];
+          if (Date.now() - lastTell > 500) { lastTell = Date.now(); tell(p); }
+        });
+        renameSync(clip + ".part", clip);
+        secondsRendering += (Date.now() - t0) / 1000;
+        framesDone += row.frames ?? 0;
+        row.status = "done";
+        // the time left: this render's own speed so far, over the frames still to do
+        const left = job.state.shots.filter((r) => r.status === "waiting").length;
+        const perShot = secondsRendering / Math.max(1, job.state.shots.filter((r) => r.status === "done").length);
+        job.state.eta = Math.round(left * perShot);
+        tell(p);
+      }
+      job.state.current = "joining";
+      tell(p);
+      await join(p, job, clips, FINAL(p));
+      writeJson(path.join(rendersDir(p), "final.json"), {
+        engine, quality, at: new Date().toISOString(), shots: clips.length, skipped: job.state.skipped,
+        seconds: Math.round((Date.now() - job.state.startedAt) / 1000),
+      });
+      jobs.delete(p);
+      broadcast({ type: "stage", project: p, stages: stageStatus(p) });   // Studio's tick: the final render exists now
+      tell(p);
+    } catch (e) {
+      for (const c of clips) rmSync(c + ".part", { force: true });
+      jobs.delete(p);
+      const msg = job.stop ? null : String(e.message ?? e);
+      broadcast({ type: "render", project: p, render: { ...readRender(p), error: msg, stopped: job.stop } });
+    }
+  })();
+  return readRender(p);
+}
+
+export function stopRender(p) {
+  const job = jobs.get(p);
+  if (!job) return readRender(p);
+  job.stop = true;
+  job.child?.kill("SIGTERM");
+  return { stopping: true };
+}

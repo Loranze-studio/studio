@@ -1,21 +1,25 @@
-# The Loranze project format (version 1)
+# The Loranze project format (version 2)
 
 A project is a folder ending in `.loranze`. Everything in it is a plain file: JSON, Markdown, `.blend`, audio,
-images. You can read it, back it up and put it in git.
+images. You can read it, back it up and put it in git. How a project moves through its stages, and the shared
+library its characters and sets can come from, are in [PIPELINE.md](PIPELINE.md).
 
 ```
 My Video.loranze/
-  loranze.json        format version, id, title, style, frame (9:16 | 16:9 | 1:1), fps, created
+  loranze.json        format version, id, title, style, frame (9:16 | 16:9 | 1:1), fps, stage, uses, created
   story/
-    brief.md          what the video is, who it's for (from the user)
-    script.md         the narration and lines
-    storyboard.json   scenes → shots (below)
-  cast/<id>/
+    brief.json        the wizard's step, topic ideas, topic, audience, the catch, length, hook options, the chosen hook
+    brief.md          the same, readable (written by Loranze)
+    storyboard.json   scenes → shots, and the script's lines (below)
+    script.md         the script, readable (written by Loranze)
+    .history/<n>/     the story before each change, for undo
+  cast/<id>/           this project's own characters (the rest are linked from the library: `uses`)
     character.json    name, look, voice
     character.blend   the character, linked into every shot it appears in
-  sets/<id>/
+  sets/<id>/           this project's own sets
     set.json          name, what it is
     set.blend         the location and its props, linked into shots
+  props/<id>/          this project's own props
   shots/<id>/
     shot.json         set, cast, timing, camera note, audio cues
     shot.blend        this shot: links the set and cast, adds camera, lights and animation
@@ -23,7 +27,9 @@ My Video.loranze/
     previews/         frame.png, ids.png, ids.json, preview.mp4
     .history/<n>.blend  snapshots, for undo
   audio/
-    narration.mp3, timing.json (word timings), music.mp3, sfx/
+    lines/<line id>.mp3   each script line, spoken (the Voice step)
+    timing.json           who speaks with which voice, and each line's recording: its words and their times
+    music.mp3, sfx/
   memory/
     decisions.jsonl   one line per decision that must hold ("Pip is blue", "no on-screen text")
   agent/
@@ -36,9 +42,26 @@ My Video.loranze/
 
 ## loranze.json
 ```json
-{ "format": 1, "id": "p_…", "title": "Why the sky is blue", "style": "toon-shorts",
-  "frame": "9:16", "fps": 24, "created": "2026-12-01T10:00:00Z" }
+{ "format": 2, "id": "p_…", "title": "Why the sky is blue", "style": "toon-shorts",
+  "frame": "9:16", "fps": 24, "stage": "story",
+  "uses": [ { "kind": "character", "id": "pip", "from": "library", "version": 3 } ],
+  "created": "2026-12-01T10:00:00Z" }
 ```
+- `stage`: `story` | `characters` | `world` | `animate` | `studio`, where the project is (any stage can be opened).
+- `uses`: library items the project links (`from: "library"`) or has copied in (`from: "project"`).
+- **Format 1** projects have no `stage` or `uses`: they open on `animate` if they have shots (else `story`), and
+  everything in them is their own.
+
+## brief.json
+```json
+{ "topic": "Why the sky is blue", "audience": "curious kids", "catch": "Sunsets are the same light, the long way round.",
+  "seconds": 60, "hooks": ["…", "…", "…"], "hook": "…",
+  "step": "story",
+  "topics": [ { "id": "sunset-colours", "title": "…", "angle": "…", "audience": "…", "why": "…",
+                "scores": { "hook": 4, "style": 5, "demand": 3 }, "sources": ["https://…"], "starred": true } ] }
+```
+- `step`: the new-video wizard's step, `topic` (finding the topic) or `story`. A brief from before the wizard is on
+  `story` if it has a topic.
 
 ## storyboard.json
 ```json
@@ -53,6 +76,7 @@ My Video.loranze/
 ## Rules
 - **IDs are stable.** Scene, shot, cast and set IDs are short slugs, and they never change once made. Object IDs
   inside Blender files follow the bridge's rules (docs/BRIDGE_PROTOCOL.md).
-- **Link, don't copy.** Shots link characters and sets from `cast/` and `sets/`, so one change shows everywhere.
+- **Link, don't copy.** Shots link characters and sets from `cast/` and `sets/`, or from the shared library
+  (`~/Loranze/library`, relative paths), so one change shows everywhere.
 - **Loranze reads the manifest, not the `.blend` file.** Only the bridge opens Blender files.
 - **Never in a project:** keys, passwords, or anything from someone else's video.

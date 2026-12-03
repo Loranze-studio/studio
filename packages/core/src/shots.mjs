@@ -51,8 +51,22 @@ export async function startHub(url) {
 const shots = new Map();   // "project/shot" -> { undo: [snapshot numbers], version }
 
 const keyOf = (p, s) => `${p}/${s}`;
-const fileOf = (p, s) => path.join(shotPath(p, s), "shot.blend");
-const previewDir = (p, s) => path.join(shotPath(p, s), "previews");
+/**
+ * What Blender's window works on is a "slot": a shot (its id), or another kind of file, named `<kind>--<id>` (a set:
+ * `set--trench`; ids never hold "--"). Each kind says where its file is, so the editor (the outline, the inspector,
+ * undo, Loranze AI) works on any of them the same way.
+ */
+const kinds = new Map();   // kind -> (project, id) => { dir, file }
+export const addSlotKind = (kind, where) => kinds.set(kind, where);
+function slot(p, s) {
+  const m = /^([a-z]+)--([a-z0-9-]+)$/.exec(s);
+  if (m && kinds.has(m[1])) return kinds.get(m[1])(p, m[2]);
+  return { dir: shotPath(p, s), file: path.join(shotPath(p, s), "shot.blend") };
+}
+/** The folder a slot keeps its manifest and previews in. */
+export const slotDir = (p, s) => slot(p, s).dir;
+const fileOf = (p, s) => slot(p, s).file;
+const previewDir = (p, s) => path.join(slotDir(p, s), "previews");
 const stateOf = (key) => { if (!shots.has(key)) shots.set(key, { undo: [], version: 0 }); return shots.get(key); };
 
 /**
@@ -63,12 +77,14 @@ function use(project, shot, fn) {
   const key = keyOf(project, shot);
   const run = async () => {
     const file = fileOf(project, shot);
-    if (!existsSync(file)) throw new Error(`no shot ${shot} in ${project}`);
+    if (!existsSync(file)) throw new Error(shot.includes("--") ? "that isn't built yet" : `no shot ${shot} in ${project}`);
     if (!engine.bridge) {
       await startBlender(file);
       engine.current = key;
     } else if (engine.current !== key) {
-      if (engine.current) await engine.bridge.client.call("save").catch(() => {});
+      // stop playback first: otherwise the shot is saved mid-play and the next one opens still playing
+      await engine.bridge.client.call("play", { on: false }).catch(() => {});
+      if (engine.current && !engine.current.startsWith("@")) await engine.bridge.client.call("save").catch(() => {});
       await engine.bridge.client.call("open", { path: file });
       engine.current = key;
       engine.seen = null;
@@ -115,6 +131,84 @@ const tell = (key, ev) => {
   for (const send of everyone) send({ ...ev, project, shot });
 };
 const tellAll = (ev) => { for (const send of everyone) send(ev); };
+/** Tell every studio panel something about a project, not a shot (the story, the stage). */
+export const broadcast = (ev) => tellAll(ev);
+
+// ---------- the centre panel: a page over Blender's 3D view (the Story board), shown only when the stage needs it ----------
+
+/** The stages whose work isn't in the 3D view: the studio's centre page covers it. */
+const CENTRE_STAGES = new Set(["story", "studio"]);
+
+/** Save the shot open in Blender's window (before something else reads its file, like Render all). */
+export function saveOpenShot() {
+  const run = async () => {
+    if (engine.bridge && engine.current && !engine.current.startsWith("@")) await engine.bridge.client.call("save");
+  };
+  const next = engine.busy.then(run, run);
+  engine.busy = next.catch(() => {});
+  return next;
+}
+export function showCentre(stage) {
+  const on = CENTRE_STAGES.has(stage);
+  if (!engine.hub || (!engine.bridge && !on)) return Promise.resolve({ centre: on });
+  const run = async () => {
+    if (!engine.bridge) await startBlender();
+    await engine.bridge.client.call("panels", { panels: { center: { url: `${engine.hub.url}&embed=center`, size: 0, show: on } } });
+    return { centre: on };
+  };
+  const next = engine.busy.then(run, run);
+  engine.busy = next.catch(() => {});
+  return next;
+}
+
+/** Blender lets go of a slot's file (saved first), so it can be moved or swapped; it opens again when next used. */
+export function release(project, shot) {
+  const run = async () => {
+    if (engine.bridge && engine.current === keyOf(project, shot)) {
+      await engine.bridge.client.call("save").catch(() => {});
+      engine.current = null;   // the next use opens its file again (whichever it is by then), and saves nothing before
+    }
+    return { released: true };
+  };
+  const next = engine.busy.then(run, run);
+  engine.busy = next.catch(() => {});
+  return next;
+}
+
+// ---------- showing a file that isn't a shot (a character from the library) ----------
+
+const CAMERA_VIEW = `
+for w in bpy.context.window_manager.windows:
+    for a in w.screen.areas:
+        if a.type == "VIEW_3D":
+            for sp in a.spaces:
+                if sp.type == "VIEW_3D":
+                    sp.region_3d.view_perspective = "CAMERA"   # the look stays the user's choice (the header)
+            a.tag_redraw()
+`;
+
+/**
+ * Show a file in Blender's window as it is (a character being designed): the shot that was open is saved first,
+ * this file is never saved by Loranze (it is rebuilt from its look instead), and the 3D view looks through its camera.
+ */
+export function showFile(file) {
+  if (engine.mode === "hidden") return Promise.resolve({ file, shown: false });   // no window to show it in
+  const run = async () => {
+    if (!existsSync(file)) throw new Error("that file isn't built yet");
+    if (!engine.bridge) await startBlender();
+    if (engine.current && !engine.current.startsWith("@")) await engine.bridge.client.call("save").catch(() => {});
+    await engine.bridge.client.call("open", { path: file });
+    engine.current = `@${file}`;
+    engine.seen = null;
+    if (engine.mode === "shown") await engine.bridge.client.call("run_python", { code: CAMERA_VIEW }).catch(() => {});
+    return { file };
+  };
+  const next = engine.busy.then(run, run);
+  engine.busy = next.catch(() => {});
+  return next;
+}
+/** The file Blender's window shows, if it isn't a shot (else null). */
+export const shownFile = () => (engine.current?.startsWith("@") ? engine.current.slice(1) : null);
 
 // ---------- what the studio has open (one for all its panels) ----------
 
@@ -125,11 +219,13 @@ export async function openView({ project = null, shot = null } = {}) {
   if (!project) {
     engine.view = null;
     tellAll({ type: "open", project: null, shot: null });
+    await showCentre(null).catch(() => {});
     return currentView();
   }
   const p = readProject(project);
   const s = shot ?? p.shots[0]?.id ?? null;
   if (s) await use(project, s, () => writeManifest(project, s));
+  await showCentre(p.stage).catch(() => {});
   engine.view = { project, shot: s };
   tellAll({ type: "open", project, shot: s });
   return engine.view;
@@ -144,7 +240,7 @@ function watchWindow() {
   clearInterval(engine.watch);
   engine.watch = setInterval(() => {
     const key = engine.current;
-    if (!key || !engine.bridge || engine.polling || (!listeners.get(key)?.size && !everyone.size)) return;
+    if (!key || key.startsWith("@") || !engine.bridge || engine.polling || (!listeners.get(key)?.size && !everyone.size)) return;
     const [p, s] = key.split("/");
     engine.polling = true;
     use(p, s, async ({ bridge }) => {
@@ -163,7 +259,7 @@ function watchWindow() {
 
 async function writeManifest(project, shot) {
   const m = await engine.bridge.client.call("manifest");
-  writeFileSync(path.join(shotPath(project, shot), "manifest.json"), JSON.stringify(m, null, 1));
+  writeFileSync(path.join(slotDir(project, shot), "manifest.json"), JSON.stringify(m, null, 1));
   return m;
 }
 
