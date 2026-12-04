@@ -1,0 +1,51 @@
+{
+  "name": "Product / promo",
+  "about": "Show one thing off. A hero object, turntables and push-ins; characters only if they help.",
+  "order": 6,
+  "voice": "narrator",
+  "length": 30,
+  "lengths": [
+    15,
+    30,
+    45
+  ],
+  "frame": "9:16",
+  "pace": {
+    "every": 2,
+    "shortest": 0.8,
+    "longest": 5
+  },
+  "wordsPerSecond": [
+    1.5,
+    2.4
+  ],
+  "heroFrames": [
+    "HERO",
+    "END"
+  ],
+  "approval": [
+    "story",
+    "world",
+    "animate"
+  ],
+  "checks": {
+    "story": [
+      "One product, one main promise",
+      "Three benefits at most, each shown not only said",
+      "The hero shot and an end card with the name named",
+      "The script fits the length"
+    ],
+    "characters": [
+      "No cast needed; if used, they show the product in use"
+    ],
+    "world": [
+      "A clean set that makes the product stand out",
+      "The product model is accurate: shape, colours, logo placement"
+    ],
+    "animate": [
+      "The product is always the brightest, sharpest thing in frame",
+      "Smooth turntables and push-ins",
+      "The end card holds at least 2 s"
+    ]
+  }
+}

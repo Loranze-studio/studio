@@ -1,0 +1,46 @@
+{
+  "name": "Animation",
+  "about": "Motion graphics and shapes that explain or delight. Best with a 2D style (coming); characters optional.",
+  "order": 7,
+  "voice": "narrator",
+  "length": 60,
+  "lengths": [
+    30,
+    60,
+    90
+  ],
+  "frame": "9:16",
+  "pace": {
+    "every": 2.5,
+    "shortest": 1,
+    "longest": 5
+  },
+  "wordsPerSecond": [
+    2.0,
+    2.6
+  ],
+  "heroFrames": [],
+  "approval": [
+    "story",
+    "animate"
+  ],
+  "checks": {
+    "story": [
+      "Each idea is a picture: a shape, a diagram, a symbol",
+      "On-screen text is short and restrained",
+      "One visual idea per shot",
+      "The script fits the length"
+    ],
+    "characters": [
+      "Optional; simple shapes if used"
+    ],
+    "world": [
+      "A simple, clean space: a backdrop or plain colour fields"
+    ],
+    "animate": [
+      "Staggered reveals: things arrive one after another",
+      "Holds after each reveal so it reads",
+      "Every move eased, nothing linear"
+    ]
+  }
+}

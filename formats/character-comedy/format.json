@@ -1,0 +1,51 @@
+{
+  "name": "Character comedy",
+  "about": "Sketches, reactions and banter. Two or three characters in one place; timing and faces are the joke.",
+  "order": 3,
+  "voice": "characters",
+  "length": 45,
+  "lengths": [
+    30,
+    45,
+    60
+  ],
+  "frame": "9:16",
+  "pace": {
+    "every": 2.5,
+    "shortest": 1,
+    "longest": 6
+  },
+  "wordsPerSecond": [
+    2.0,
+    2.8
+  ],
+  "heroFrames": [
+    "PUNCHLINE"
+  ],
+  "approval": [
+    "story",
+    "characters",
+    "animate"
+  ],
+  "checks": {
+    "story": [
+      "Two or three characters, each with one comic attitude",
+      "One place for the whole sketch",
+      "Set-up, escalation, punchline, then a tag",
+      "The punchline is the last line but one, not the last word of a speech",
+      "The script fits the length"
+    ],
+    "characters": [
+      "Each character reads as a type at a glance (the smug one, the anxious one)",
+      "Faces that can do a big double take"
+    ],
+    "world": [
+      "One set, with props the jokes use"
+    ],
+    "animate": [
+      "Mouths move with the lines",
+      "A reaction shot after every joke",
+      "Timing: a beat of silence before the punchline"
+    ]
+  }
+}

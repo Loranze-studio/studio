@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The bridge server: newline-delimited JSON over TCP on 127.0.0.1.
 
 A connection must first send {"method": "hello", "params": {"token": "..."}}. Every later line is a request
@@ -10,7 +10,9 @@ import json
 import socket
 import traceback
 
-from . import commands
+import bpy
+
+from . import commands, window
 
 
 class BridgeServer:
@@ -75,7 +77,10 @@ class BridgeServer:
         if fn is None:
             return self._send(conn, {"id": rid, "error": {"message": f"unknown method {method!r}"}})
         try:
-            self._send(conn, {"id": rid, "result": fn(**params)})
+            result = fn(**params)
+            if not bpy.app.background:
+                window.redraw()   # the change shows in Blender's window now, not at the next mouse move
+            self._send(conn, {"id": rid, "result": result})
         except Exception as e:  # the error goes back to Loranze, the bridge keeps running
             self._send(conn, {"id": rid, "error": {"message": str(e), "trace": traceback.format_exc(limit=4)}})
 

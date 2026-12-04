@@ -1,0 +1,23 @@
+{
+  "template": 1,
+  "about": "The Toon Shorts character: a flat cartoon standee (huge white circle head, swappable face marks, bean shirt, stick limbs, ball hands) built from a look by styles/toon-shorts/character.py.",
+  "look": {
+    "build": ["slim", "regular", "round"],
+    "height": [0.8, 1.2],
+    "hair": ["bowl", "side", "spiky", "bun", "curly", "bald"],
+    "sleeves": ["short", "long"],
+    "details": ["buttons", "pocket", "tie", "stripe", "nametag"],
+    "lower": ["shorts", "trousers", "skirt"],
+    "extras": ["glasses", "moustache", "cap"]
+  },
+  "eyes": ["dots", "halflid", "ring", "happy", "closed"],
+  "brows": ["flat", "up", "angry", "sad", "smug"],
+  "mouths": ["line", "smile", "smirk", "o", "shout", "grin", "frown", "wavy"],
+  "poses": ["hips", "relaxed", "point", "wave", "shrug", "up"],
+  "expressions": {
+    "neutral": ["dots", "flat", "line"], "smug": ["halflid", "smug", "smirk"], "happy": ["happy", "up", "smile"],
+    "surprised": ["ring", "up", "o"], "shocked": ["ring", "up", "shout"], "angry": ["dots", "angry", "frown"],
+    "sad": ["dots", "sad", "frown"], "sceptical": ["halflid", "smug", "line"], "grin": ["happy", "up", "grin"],
+    "nervous": ["dots", "sad", "wavy"], "asleep": ["closed", "flat", "line"]
+  }
+}

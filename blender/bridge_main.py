@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Run the Loranze bridge in a hidden Blender:
     blender --background [shot.blend] --python blender/bridge_main.py -- --port 0 --token T
 Prints `LORANZE_BRIDGE_READY port=<n>` when it is listening (port 0 = any free port), then serves until `shutdown`.

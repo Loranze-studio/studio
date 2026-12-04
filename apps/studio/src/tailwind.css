@@ -1,0 +1,60 @@
+/* Tailwind (v4), moving in screen by screen: Home first. styles.css still holds everything not moved yet.
+   No preflight (Tailwind's reset), so screens not moved yet look exactly as before. The colours are the Sky
+   theme's own variables (styles.css), so light / dark / system work on every utility: bg-panel, text-ink… */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-panel: var(--panel);
+  --color-panel-soft: var(--panel-soft);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-text: var(--accent-text);
+  --color-on-accent: var(--on-accent);
+  --color-mark: var(--mark);
+  --color-on-mark: var(--on-mark);
+  --color-mark-text: var(--mark-text);
+  --color-danger: var(--danger);
+  --color-fresh: var(--fresh);
+  --color-warm: var(--warm);
+  --color-selection: var(--selection);
+  --color-tint-fresh: var(--tint-fresh);
+  --color-tint-warm: var(--tint-warm);
+  --color-tint-danger: var(--tint-danger);
+  --font-sans: Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "DM Serif Display", Georgia, serif;
+  --shadow-raise: var(--shadow-card);
+  --shadow-lift: var(--shadow-pop);
+  /* motion.tsx's easings */
+  --ease-standard: cubic-bezier(.2, 0, 0, 1);
+  --ease-enter: cubic-bezier(.16, 1, .3, 1);
+}
+
+/* The yellow highlighter stroke, as a background: `patch` (full) behind the chosen thing. */
+@utility patch {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 50' preserveAspectRatio='none'%3E%3Cpath fill='%23f6f03b' d='M4 9 L11 4 L22 7 L35 3 L52 6 L70 2 L91 5 L112 2 L133 6 L151 3 L170 6 L186 3 L196 8 L198 19 L194 27 L199 36 L195 45 L181 47 L162 44 L143 48 L121 45 L99 48 L78 44 L57 48 L36 45 L19 48 L6 44 L2 34 L6 25 L1 16 Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+}
+
+/* A beacon: a status dot whose ring pulses outward in its own colour (set `color` to the dot's colour). */
+@keyframes beacon {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 55%, transparent); }
+  70% { box-shadow: 0 0 0 9px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+@utility beacon { animation: beacon 1.8s cubic-bezier(.2, 0, 0, 1) infinite; }
+@utility beacon-slow { animation: beacon 2.8s cubic-bezier(.2, 0, 0, 1) infinite; }
+@media (prefers-reduced-motion: reduce) { .beacon, .beacon-slow { animation: none; } }
+
+/* The new-video form's 3D cube (DimPicker): it turns while 3D is picked, or its card is hovered. */
+@keyframes dim-turn {
+  from { transform: rotateX(-24deg) rotateY(-35deg); }
+  to { transform: rotateX(-24deg) rotateY(325deg); }
+}
+.dim-cube { transform-style: preserve-3d; transform: rotateX(-24deg) rotateY(-35deg); animation: dim-turn 7s linear infinite; animation-play-state: paused; }
+.dim-card[aria-checked="true"] .dim-cube, .dim-card:hover .dim-cube { animation-play-state: running; }
+@media (prefers-reduced-motion: reduce) { .dim-cube { animation: none; } }
