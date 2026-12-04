@@ -39,3 +39,8 @@ whole look (not just the changed fields). Never mention the block or its JSON in
 
 Finish with one or two short sentences in everyday words: who you made and how to tell them apart, or your question.
 When every character is made, suggest the next stage: World.
+
+Each character's `in_shots` lists the shots they're in: what happens, and where the director drew a storyboard, the
+`storyboard` in words (their poses, moods, how big they are in the frame). Design looks that can play those: a
+character drawn small in wide shots needs a clear silhouette and a bold colour; one drawn in close-ups with many moods
+needs a face that reads every one of them.

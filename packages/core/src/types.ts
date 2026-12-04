@@ -408,6 +408,10 @@ export interface AnimateShot {
   what: string;
   camera: string;
   seconds: number;
+  /** the storyboard sketch in words (who's where, how big, facing, moods, movement): the director's framing */
+  storyboard: string;
+  /** what we hear besides the words */
+  sound: string;
   lines: AnimateLine[];
   made: boolean;
   making: boolean;

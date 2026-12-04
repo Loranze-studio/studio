@@ -9,7 +9,7 @@ import { buildItem } from "./characters.ts";
 import { itemDir, readItem, useOf } from "./library.ts";
 import { projectPath, readJson, readProject, shotPath, typeNote, writeJson } from "./projects.ts";
 import { aiStart, broadcast, edit, followAll, openView, preview, release } from "./shots.ts";
-import { readStory, stageStatus } from "./story.ts";
+import { readStory, sketchWords, stageStatus } from "./story.ts";
 import { GAP, timeShots } from "./voice.ts";
 import type { AiEvent } from "./shots.ts";
 import type { AnimateLine, AnimateQueue, AnimateShot, AnimateState, Kind, Line, ShotMeta, StudioEvent, Timing } from "./types.ts";
@@ -47,6 +47,7 @@ export function readAnimate(p: string): AnimateState {
     return {
       id: sh.id, scene: sc.id, sceneTitle: sc.title, set, setName: set ? names[set] ?? null : null,
       cast: sh.cast.map((c) => ({ id: c, name: names[c] ?? c })), what: sh.what, camera: sh.camera, seconds: sh.seconds, lines,
+      storyboard: sketchWords(sh.sketch, names), sound: sh.sound ?? "",
       made: existsSync(path.join(dir, "shot.blend")), making: making.has(`${p}/${sh.id}`),
       animated: !!meta.animated, preview: existsSync(path.join(dir, "previews", "frame.png")), version: meta.version ?? 0,
       missing,
@@ -158,6 +159,8 @@ export async function animateShot(p: string, id: string, { ask = "" }: { ask?: s
   const message = [
     `Animate this shot (${id}, ${s.seconds} s = frames 1-${frames} at ${fps} fps) from its card. It is already assembled: the set "${s.setName ?? "none"}" (linked from the library: don't change it), ${s.cast.length ? s.cast.map((c) => c.name).join(" and ") : "no characters"} standing on the set's mark, and "Shot camera" where the set's camera is.`,
     `The card: ${s.what || "(no description)"}\nThe camera: ${s.camera || "the style's default"}`,
+    s.storyboard ? `The storyboard sketch (the director's framing, from the Story stage: match where everyone stands, how big they are in the frame, which way they face, their moods and the movement, in the style's look; the set and the characters are the real ones, not the sketch's shapes):\n${s.storyboard}` : "",
+    s.sound ? `What we hear besides the words (for the timing of the action: a gesture or a move lands on the sound): ${s.sound}` : "",
     s.lines.length ? `What's said (times from the shot's start):\n${s.lines.map((l) => `- ${l.start.toFixed(2)} s, ${l.who}: "${l.text}"${l.seconds ? ` (${l.seconds.toFixed(2)} s)` : " (not recorded yet: allow ~2.5 words a second)"}`).join("\n")}` : "Nothing is said in this shot.",
     "Do it in this order: place the characters where the card needs them in the set; frame and move the shot camera (the style's camera rules); then the acting (faces, gestures, moves) timed to the words. Check with look (frames mode) and fix what's wrong.",
     FRAMING,

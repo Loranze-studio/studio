@@ -9,7 +9,7 @@ import { buildItem } from "./characters.ts";
 import { freeId, itemDir, keepInProject, listItems, readItem, setUse, usedBy, useOf, writeItem } from "./library.ts";
 import { readProject } from "./projects.ts";
 import { addSlotKind, aiStart, broadcast, followAll, openView, preview, release, status } from "./shots.ts";
-import { readStory, stageStatus } from "./story.ts";
+import { readStory, sketchWords, stageStatus } from "./story.ts";
 import type { AiEvent } from "./shots.ts";
 import type { SetPlace, SetsState, StudioEvent, Use } from "./types.ts";
 
@@ -112,10 +112,11 @@ export async function buildSet(p: string, as: string, { ask = "" }: { ask?: stri
   const { storyboard, brief } = readStory(p);
   const shots = storyboard.scenes.flatMap((sc) => sc.shots.filter((sh) => (sh.set ?? sc.set) === as));
   const castIn = [...new Set(shots.flatMap((s) => s.cast))].map((c) => storyboard.cast.find((k) => k.id === c)?.name ?? c);
+  const names = Object.fromEntries(storyboard.cast.map((c) => [c.id, c.name]));
   const message = [
     `This file is a SET, not a shot: build the place "${x.name}"${x.about ? ` (${x.about})` : ""} for the video "${readProject(p).title}"${brief.topic ? ` (${brief.topic})` : ""}.`,
     "Build the place only: no characters (they are made separately and put in later). Keep the empty \"Character size (not rendered)\": it shows how tall a character is (2.3 m, cartoon scale). Keep the camera, the sun and the sky, and change them to suit the place.",
-    `What happens here, shot by shot (the set must give every one of these a good background):\n${shots.map((s) => `- ${s.id}: ${s.what || "(no description)"}${s.camera ? ` [${s.camera}]` : ""}`).join("\n")}`,
+    `What happens here, shot by shot (the set must give every one of these a good background). The storyboard is the director's framing from the Story stage: build what it shows (the horizon, the big objects and where they stand), in the style's look:\n${shots.map((s) => `- ${s.id}: ${s.what || "(no description)"}${s.camera ? ` [${s.camera}]` : ""}${s.sketch?.length ? `\n  storyboard: ${sketchWords(s.sketch, names)}` : ""}`).join("\n")}`,
     castIn.length ? `Characters who act here: ${castIn.join(", ")}.` : "",
     "Frame the camera on the place's most telling view (9:16). Finish with a look through the camera.",
     ask ? `The user adds: ${ask}` : "",

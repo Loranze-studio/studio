@@ -8,7 +8,9 @@ import { after, describe, it } from "node:test";
 
 const home = mkdtempSync(path.join(tmpdir(), "loranze-sketch-"));
 process.env.LORANZE_HOME = home;
-const { cleanSketch, cleanStory } = await import("../src/story.ts");
+const { cleanSketch, cleanStory, sketchWords, writeStory } = await import("../src/story.ts");
+const { createProject } = await import("../src/projects.ts");
+const { readAnimate } = await import("../src/animate.ts");
 after(() => rmSync(home, { recursive: true, force: true }));
 
 describe("shot sketches", () => {
@@ -41,5 +43,29 @@ describe("shot sketches", () => {
     const sh = u.storyboard!.scenes[0]!.shots[0]!;
     assert.equal(sh.sound, "wind; drum starts");
     assert.equal(sh.sketch!.length, 2);
+  });
+});
+
+describe("the storyboard, for the builders", () => {
+  it("says a sketch in plain words: who's where, how big, facing, moods, movement, words on screen", () => {
+    const w = sketchWords([
+      { t: "ground", y: 80 }, { t: "figure", x: 20, y: 80, h: 18, label: "pip", pose: "run", face: "right" },
+      { t: "head", x: 75, y: 40, r: 20, label: "Mo", mood: "scared" }, { t: "arrow", x1: 20, y1: 90, x2: 80, y2: 90 },
+      { t: "text", x: 50, y: 10, text: "1/1000 mm" },
+    ], { pip: "Pip" });
+    assert.match(w, /horizon low/);
+    assert.match(w, /Pip running at the bottom left, facing right, about 18% of the frame's height \(small: a wide view\)/);
+    assert.match(w, /close-up of Mo at the middle right, scared/);
+    assert.match(w, /movement right/);
+    assert.match(w, /words on screen: “1\/1000 mm”/);
+    assert.equal(sketchWords(undefined), "");
+  });
+  it("every shot card for Animate carries its storyboard and its sound", () => {
+    const p = createProject({ title: "Builders" }).id;
+    writeStory(p, { storyboard: { cast: [{ id: "pip", name: "Pip", about: "a kid" }], scenes: [{ id: "s1", shots: [{ id: "s1-01", seconds: 3, what: "Pip runs", cast: ["pip"],
+      sound: "wind", sketch: [{ t: "figure", x: 50, y: 80, h: 40, label: "pip", pose: "run" }] }] }], lines: [] } });
+    const sh = readAnimate(p).shots[0]!;
+    assert.match(sh.storyboard, /Pip running at the bottom centre/);
+    assert.equal(sh.sound, "wind");
   });
 });

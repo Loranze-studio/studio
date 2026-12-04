@@ -16,7 +16,7 @@ type Raw = any;   // a look from outside (the AI, the editor): checked by cleanL
 import { freeId, itemDir, keepInProject, listItems, readItem, setUse, usedBy, useOf, writeItem } from "./library.ts";
 import { projectPath, readProject } from "./projects.ts";
 import { broadcast, showFile } from "./shots.ts";
-import { readStory, stageStatus } from "./story.ts";
+import { readStory, sketchWords, stageStatus } from "./story.ts";
 
 const STYLES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../styles");
 const KIND = "character";
@@ -301,7 +301,8 @@ export function castAiStart(p: string, { message, say = null }: { message?: unkn
   const board = {
     title: project.title, topic: brief.topic, catch: brief.catch, hook: brief.hook,
     cast: state.cast.map((c) => ({ id: c.id, name: c.name, about: c.about, look: c.item?.look ?? null,
-      in_shots: storyboard.scenes.flatMap((sc) => sc.shots).filter((s) => s.cast.includes(c.id)).map((s) => s.what) })),
+      in_shots: storyboard.scenes.flatMap((sc) => sc.shots).filter((s) => s.cast.includes(c.id))
+        .map((s) => ({ shot: s.id, what: s.what, ...(s.sketch?.length ? { storyboard: sketchWords(s.sketch, Object.fromEntries(storyboard.cast.map((k) => [k.id, k.name]))) } : {}) })) })),
   };
   const prompt = "The characters so far (looks the user may have changed by hand since your last answer; null: not made yet):\n```json\n" +
     JSON.stringify(board, null, 2) + "\n```\n\nThe template's vocabulary:\n```json\n" +

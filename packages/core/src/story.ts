@@ -91,6 +91,10 @@ function writeReadable(p: string, brief: Brief, sb: Storyboard) {
     s.push(`## ${sc.title || sc.id}${sc.set ? ` (set: ${sc.set})` : ""}`, "");
     for (const sh of sc.shots) {
       s.push(`**${sh.id}** · ${sh.seconds} s · ${sh.what}${sh.camera ? ` _(${sh.camera})_` : ""}`, "");
+      const drawn = sketchWords(sh.sketch, Object.fromEntries(sb.cast.map((c) => [c.id, c.name])));
+      if (drawn) s.push(`- Storyboard: ${drawn}`);
+      if (sh.sound) s.push(`- Sound: ${sh.sound}`);
+      if (drawn || sh.sound) s.push("");
       for (const id of sh.lines) if (lines[id]) s.push(`> **${lines[id].who}:** ${lines[id].text}`, "");
     }
   }
@@ -266,6 +270,35 @@ function id(v: unknown, fallback: null): string | null;
 function id(v: unknown, fallback: string | null): string | null { const s = slug(v ?? ""); return s === "untitled" ? fallback : s; }
 
 // ---------- sketches: a few rough shapes per shot ----------
+
+/**
+ * A shot's sketch in plain words, for whoever builds the shot (the set, the characters' poses, the camera and the
+ * acting): who stands where and how big, which way they face, their moods, the main objects, the horizon, the
+ * movement, the words on screen. The storyboard is the director's framing; the builders follow it in the style's look.
+ */
+const POSE_WORDS: Record<string, string> = { stand: "standing", walk: "walking", run: "running", point: "pointing", cheer: "cheering, arms up", sit: "sitting", fall: "falling" };
+export function sketchWords(shapes: SketchShape[] | undefined, names: Record<string, string> = {}): string {
+  if (!shapes?.length) return "";
+  const at = (x: number, y: number) => `${y < 34 ? "top" : y < 67 ? "middle" : "bottom"} ${x < 34 ? "left" : x < 67 ? "centre" : "right"}`;
+  const who = (l?: string) => (l ? names[l.toLowerCase()] ?? l : null);
+  const dir = (dx: number, dy: number) => [dy < -8 ? "up" : dy > 8 ? "down" : "", dx < -8 ? "left" : dx > 8 ? "right" : ""].filter(Boolean).join(" and ") || "in place";
+  const out = shapes.map((k): string => {
+    switch (k.t) {
+      case "ground": return `the ground/horizon ${k.y < 45 ? "high" : k.y < 70 ? "across the middle" : "low"} in the frame`;
+      case "figure": return `${who(k.label) ?? "a figure"} ${POSE_WORDS[k.pose ?? "stand"]} at the ${at(k.x, k.y)}, ${k.face === "left" ? "facing left" : k.face === "right" ? "facing right" : "facing us"}, about ${Math.round(k.h)}% of the frame's height${k.h >= 60 ? " (full figure, close)" : k.h <= 25 ? " (small: a wide view)" : ""}`;
+      case "head": return `close-up of ${who(k.label) ?? "a face"} at the ${at(k.x, k.y)}, ${k.mood ?? "neutral"}, the face about ${Math.round(k.r * 2)}% of the frame`;
+      case "box": return `${k.label ? `“${who(k.label)}”` : "a block"} (a ${k.w > 50 || k.h > 50 ? "large" : "small"} shape${k.fill && k.fill !== "none" ? `, ${k.fill === "mark" ? "yellow" : k.fill === "fresh" ? "green" : k.fill === "warm" ? "orange" : k.fill === "accent" ? "blue" : "dark"}` : ""}) at the ${at(k.x + k.w / 2, k.y + k.h / 2)}`;
+      case "circle": return `${k.label ? `“${who(k.label)}”` : "a round thing"}${k.fill && k.fill !== "none" ? ` (${k.fill === "mark" ? "yellow" : k.fill === "fresh" ? "green" : k.fill === "warm" ? "orange" : k.fill === "accent" ? "blue" : "dark"})` : ""} at the ${at(k.x, k.y)}`;
+      case "arrow": return at(k.x1, k.y1) === at(k.x2, k.y2) ? `a short movement ${dir(k.x2 - k.x1, k.y2 - k.y1)} at the ${at(k.x1, k.y1)}` : `movement ${dir(k.x2 - k.x1, k.y2 - k.y1)} (from the ${at(k.x1, k.y1)} to the ${at(k.x2, k.y2)})`;
+      case "line": return at(k.x1, k.y1) === at(k.x2, k.y2) ? "a drawn shape" : `a line from the ${at(k.x1, k.y1)} to the ${at(k.x2, k.y2)}`;
+      case "text": return `words on screen: “${k.text}” at the ${at(k.x, k.y)}`;
+      case "sun": return `the sun/a light at the ${at(k.x, k.y)}`;
+      case "cloud": return `a cloud at the ${at(k.x, k.y)}`;
+      case "path": return "a drawn shape";
+    }
+  });
+  return out.filter((x, i) => x !== "a drawn shape" || out.indexOf(x) === i).join("; ");
+}
 
 const POSES = ["stand", "walk", "run", "point", "cheer", "sit", "fall"], FACES = ["left", "right", "front"];
 const MOODS = ["happy", "sad", "surprised", "neutral", "angry", "scared"], FILLS = ["none", "accent", "mark", "warm", "fresh", "ink"];
