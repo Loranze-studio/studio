@@ -1,9 +1,6 @@
 // The local Loranze service (packages/core/src/server.ts). The token rides along as a cookie or the app's header.
 // Every call answers with the type the core sends (packages/core/src/types.ts).
-import type {
-  ActivityPage, AnimateState, CastState, Connections, DashboardProject, LogName, LogTail, Look, Manifest, ManifestObject, Project, ProjectSummary, RenderEngine, RenderQuality,
-  Production, RenderState, SetsState, ShotStatus, Stage, StageState, Story, StoryChange, StyleCard, ThemeMode, VideoOptions, View, Voice, VoiceState,
-} from "@loranze/core/types";
+import type { ActivityPage, AnimateState, CastState, Connections, DashboardProject, LogName, LogTail, Look, Manifest, ManifestObject, Project, ProjectSummary, RenderEngine, RenderQuality, Production, RenderState, SetsState, ShotStatus, Stage, StageState, Story, StoryChange, StyleCard, ThemeMode, VideoOptions, View, Voice, VoiceState, TypeReport, VideoType } from "@loranze/core/types";
 
 async function call<T>(method: "GET" | "POST", url: string, body?: object): Promise<T> {
   const res = await fetch(url, { method, headers: body ? { "content-type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
@@ -33,7 +30,9 @@ export const api = {
   log: (name: LogName, lines = 400) => call<LogTail>("GET", `/api/logs/${name}?lines=${lines}`),
   revealLog: (name: LogName) => call<{ shown: boolean }>("POST", `/api/logs/${name}/reveal`),
   openView: (project: string | null, shot?: string | null, overview?: boolean) => call<View>("POST", "/api/view", { project, shot, overview }),
-  createProject: (title: string, style?: string, frame?: string, options?: VideoOptions) => call<ProjectSummary>("POST", "/api/projects", { title, style, frame, options }),
+  createProject: (title: string, style?: string, frame?: string, options?: VideoOptions, videoType?: string) => call<ProjectSummary>("POST", "/api/projects", { title, style, frame, options, videoType }),
+  formats: () => call<VideoType[]>("GET", "/api/formats"),
+  typeReport: (p: string) => call<TypeReport>("GET", `/api/projects/${p}/type`),
   styles: () => call<StyleCard[]>("GET", "/api/styles"),
   project: (p: string) => call<Project & { stages: StageState[] }>("GET", `/api/projects/${p}`),
   importShot: (p: string, from: string, id?: string) => call<{ shot: string }>("POST", `/api/projects/${p}/shots`, { from, id }),

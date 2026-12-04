@@ -5,7 +5,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFi
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Dim, Project, ProjectMeta, ProjectSummary, ShotMeta, Stage, Storyboard, StyleCard, VideoOptions } from "./types.ts";
+import type { Dim, Project, ProjectMeta, ProjectSummary, ShotMeta, Stage, Storyboard, StyleCard, VideoOptions, VideoType } from "./types.ts";
 
 export const FORMAT = 2;
 /** The five stages of a video, in order (docs/PIPELINE.md). */
@@ -55,6 +55,48 @@ export function listStyles(): StyleCard[] {
 }
 export const FRAMES = ["9:16", "16:9", "1:1"];
 
+// ---------- types of video (formats/<id>/format.json) ----------
+
+export const formatsDir = () => path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../formats");
+const STAGE_IDS: Stage[] = ["story", "characters", "world", "animate", "studio"];
+const num = (v: unknown, d: number, lo: number, hi: number) => { const n = Number(v); return Number.isFinite(n) && n >= lo && n <= hi ? n : d; };
+
+/** A type, read and checked: anything odd falls back to a sensible value. Null: no such type. */
+export function readVideoType(id: string | null | undefined): VideoType | null {
+  if (!id || !/^[a-z0-9-]+$/.test(id)) return null;
+  const f = path.join(formatsDir(), id, "format.json");
+  if (!existsSync(f)) return null;
+  const j = readJson<Record<string, any>>(f, {});
+  const pace = j.pace ?? {}, wps = Array.isArray(j.wordsPerSecond) ? j.wordsPerSecond : [];
+  const shortest = num(pace.shortest, 1, 0.5, 30), longest = Math.max(shortest, num(pace.longest, 6, 0.5, 60));
+  const lo = num(wps[0], 2.3, 0.5, 5), hi = Math.max(lo, num(wps[1], 2.7, 0.5, 5));
+  const length = Math.round(num(j.length, 60, 5, 600));
+  return {
+    id, name: String(j.name ?? id), about: String(j.about ?? ""),
+    voice: j.voice === "characters" || j.voice === "both" ? j.voice : "narrator",
+    length, lengths: (Array.isArray(j.lengths) ? j.lengths : [length]).map(Number).filter((n: number) => n >= 5 && n <= 600).slice(0, 6),
+    frame: FRAMES.includes(String(j.frame)) ? String(j.frame) : "9:16",
+    pace: { every: num(pace.every, 3, 0.5, 30), shortest, longest },
+    wordsPerSecond: [lo, hi],
+    heroFrames: (Array.isArray(j.heroFrames) ? j.heroFrames : []).map((h: unknown) => String(h).toUpperCase().replace(/[^A-Z ]/g, "").trim()).filter(Boolean).slice(0, 6),
+    approval: (Array.isArray(j.approval) ? j.approval : []).filter((s: unknown): s is Stage => STAGE_IDS.includes(s as Stage)),
+    checks: Object.fromEntries(STAGE_IDS.filter((s) => Array.isArray(j.checks?.[s])).map((s) => [s, j.checks[s].map(String).slice(0, 12)])),
+  };
+}
+/** One of the type's prompts (formats/<id>/<name>.md), e.g. "animate": how its shots are acted out. "" if none. */
+export function typeNote(id: string | null | undefined, name: "animate" | "story" | "characters" | "director"): string {
+  if (!id || !/^[a-z0-9-]+$/.test(id)) return "";
+  const f = path.join(formatsDir(), id, `${name}.md`);
+  return existsSync(f) ? readFileSync(f, "utf8").trim() : "";
+}
+/** Every type, in its own order. */
+export function listVideoTypes(): VideoType[] {
+  if (!existsSync(formatsDir())) return [];
+  const order = (id: string) => num(readJson<Record<string, unknown>>(path.join(formatsDir(), id, "format.json"), {}).order, 99, 0, 999);
+  return readdirSync(formatsDir()).filter((d) => !d.startsWith("_")).sort((a, b) => order(a) - order(b) || a.localeCompare(b))
+    .map(readVideoType).filter((t): t is VideoType => !!t);
+}
+
 /** The new-video form's choices, checked: anything odd falls back to the default. */
 export function cleanOptions(o: unknown): VideoOptions | undefined {
   if (!o || typeof o !== "object") return undefined;
@@ -70,17 +112,19 @@ export function cleanOptions(o: unknown): VideoOptions | undefined {
   };
 }
 
-export function createProject({ title, style = "toon-shorts", frame = "9:16", fps = 24, options }: { title?: string; style?: string; frame?: string; fps?: number; options?: unknown }) {
+export function createProject({ title, style = "toon-shorts", frame = "9:16", fps = 24, options, videoType }: { title?: string; style?: string; frame?: string; fps?: number; options?: unknown; videoType?: unknown }) {
   const opts = cleanOptions(options);
   // no title: the first line of the idea (the story's wizard renames it after its topic)
   title = String(title ?? "").trim() || opts?.idea.split("\n")[0]!.trim().slice(0, 80) || "Untitled video";
   if (!/^[a-z0-9-]+$/.test(style)) style = "toon-shorts";
   if (!FRAMES.includes(frame)) frame = "9:16";
+  // a new video always has a type: the one asked for, else the first (Explainer)
+  const type = readVideoType(typeof videoType === "string" ? videoType : null) ?? listVideoTypes()[0] ?? null;
   let id = slug(title);
   while (existsSync(projectPath(id))) id = `${slug(title)}-${randomBytes(2).toString("hex")}`;
   const dir = projectPath(id);
   for (const sub of ["story", "cast", "sets", "shots", "audio", "memory", "agent", "renders"]) mkdirSync(path.join(dir, sub), { recursive: true });
-  const meta: ProjectMeta = { format: FORMAT, id: `p_${randomBytes(6).toString("hex")}`, title, style, frame, fps, stage: "story", uses: [], created: new Date().toISOString(), ...(opts ? { options: opts } : {}) };
+  const meta: ProjectMeta = { format: FORMAT, id: `p_${randomBytes(6).toString("hex")}`, title, style, frame, fps, stage: "story", uses: [], created: new Date().toISOString(), ...(opts ? { options: opts } : {}), ...(type ? { videoType: type.id } : {}) };
   writeJson(path.join(dir, "loranze.json"), meta);
   writeJson(path.join(dir, "story", "storyboard.json"), { scenes: [], lines: [] });
   return { ...meta, uid: meta.id, id };

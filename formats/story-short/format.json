@@ -1,0 +1,52 @@
+{
+  "name": "Story short",
+  "about": "A short with a plot. The characters speak and act it out; a narrator only sets the scene, if at all.",
+  "order": 2,
+  "voice": "characters",
+  "length": 60,
+  "lengths": [
+    45,
+    60,
+    90
+  ],
+  "frame": "9:16",
+  "pace": {
+    "every": 4,
+    "shortest": 1.5,
+    "longest": 8
+  },
+  "wordsPerSecond": [
+    1.6,
+    2.4
+  ],
+  "heroFrames": [
+    "OPENING",
+    "REVEAL",
+    "FINAL"
+  ],
+  "approval": [
+    "story",
+    "characters",
+    "animate"
+  ],
+  "checks": {
+    "story": [
+      "Opens mid-action, inside the problem",
+      "Three beats: the want, the trouble, the turn",
+      "Hero frames named: the opening, the reveal, the final image",
+      "The script fits the length, leaving room for silence and action",
+      "Fewer, longer shots; every camera move has a reason"
+    ],
+    "characters": [
+      "Each speaking character has a voice and a want",
+      "Faces that can show the turn"
+    ],
+    "world": [
+      "One or two places, each with a clear mood"
+    ],
+    "animate": [
+      "Characters' mouths move with their lines",
+      "Reaction shots after every big line"
+    ]
+  }
+}

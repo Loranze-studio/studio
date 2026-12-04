@@ -7,7 +7,7 @@ import { existsSync, rmSync } from "node:fs";
 import path from "node:path";
 import { buildItem } from "./characters.ts";
 import { itemDir, readItem, useOf } from "./library.ts";
-import { projectPath, readJson, readProject, shotPath, writeJson } from "./projects.ts";
+import { projectPath, readJson, readProject, shotPath, typeNote, writeJson } from "./projects.ts";
 import { aiStart, broadcast, edit, followAll, openView, preview, release } from "./shots.ts";
 import { readStory, stageStatus } from "./story.ts";
 import { GAP, timeShots } from "./voice.ts";
@@ -152,6 +152,9 @@ export async function animateShot(p: string, id: string, { ask = "" }: { ask?: s
   const fps = readAnimate(p).fps;
   const frames = Math.max(1, Math.round(s.seconds * fps));
   await edit(p, id, "set_range", { start: 1, end: frames });   // a shot made before the voice was timed gets the right length
+  // the video's type: how its shots are acted out (pace, who leads, reactions, hero frames)
+  const project = readProject(p);
+  const typed = typeNote(project.videoType, "animate");
   const message = [
     `Animate this shot (${id}, ${s.seconds} s = frames 1-${frames} at ${fps} fps) from its card. It is already assembled: the set "${s.setName ?? "none"}" (linked from the library: don't change it), ${s.cast.length ? s.cast.map((c) => c.name).join(" and ") : "no characters"} standing on the set's mark, and "Shot camera" where the set's camera is.`,
     `The card: ${s.what || "(no description)"}\nThe camera: ${s.camera || "the style's default"}`,
@@ -159,6 +162,7 @@ export async function animateShot(p: string, id: string, { ask = "" }: { ask?: s
     "Do it in this order: place the characters where the card needs them in the set; frame and move the shot camera (the style's camera rules); then the acting (faces, gestures, moves) timed to the words. Check with look (frames mode) and fix what's wrong.",
     FRAMING,
     ACTING,
+    typed,
     ask ? `The user adds: ${ask}` : "",
   ].filter(Boolean).join("\n\n");
   const r = await aiStart(p, id, { message });

@@ -541,10 +541,10 @@ export async function aiStart(project: string, shot: string, { message, scope = 
     ? `The user selected "${name(scope)}" at frame ${prep.before.scene.frame}. Change ONLY it (and its parts: ${[...allowed!].map((i) => `"${name(i)}"`).join(", ")}).${seeing}\n\nTheir request: ${message}`
     : `Frame ${prep.before.scene.frame}. The request is about the whole shot.${seeing}\n\nTheir request: ${message}`) + where;
   tell(key, { type: "ai", phase: "start", turn, scope, message });
-  let style = null;
-  try { style = readProject(project).style; } catch { /* no style */ }
+  let style = null, videoType = null;
+  try { ({ style, videoType = null } = readProject(project)); } catch { /* no style */ }
   t.run = runTurn({
-    cwd: projectPath(project), prompt, style,
+    cwd: projectPath(project), prompt, style, videoType,
     blenderPort,
     onEvent: (ev) => {
       if (ev.type === "step") { t.steps++; if (!READ_ONLY.has(ev.tool)) t.acted = true; tell(key, { type: "ai", phase: "step", turn, say: ev.say, tool: ev.tool }); }

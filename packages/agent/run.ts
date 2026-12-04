@@ -55,6 +55,14 @@ const SAY: Record<string, (a: ToolInput) => string> = {
 
 /** The style's own brief (styles/<style>/director.md), added after Loranze's, if the project has a style. */
 export const STYLES_DIR = path.resolve(HERE, "../../styles");
+/** The video type's brief (formats/<type>/story.md, director.md…), added after the style's: the type shapes the
+ * story and the shots, the style the look. */
+export const FORMATS_DIR = path.resolve(HERE, "../../formats");
+export function formatBrief(type: string | null | undefined, mode: Mode = "blender") {
+  if (!type || !/^[a-z0-9-]+$/.test(type)) return "";
+  const f = path.join(FORMATS_DIR, type, ({ blender: "director.md", cast: "characters.md" } as Partial<Record<Mode, string>>)[mode] ?? "story.md");
+  return existsSync(f) ? `\n\n# This video's type\n\n${readFileSync(f, "utf8")}` : "";
+}
 export function styleBrief(style: string | null | undefined, mode: Mode = "blender") {
   if (!style || !/^[a-z0-9-]+$/.test(style)) return "";
   const f = path.join(STYLES_DIR, style, ({ blender: "director.md", cast: "characters.md" } as Partial<Record<Mode, string>>)[mode] ?? "story.md");
@@ -129,6 +137,8 @@ export interface TurnOptions {
   blenderPort?: number;
   onEvent: (ev: TurnEvent) => void;
   style?: string | null;
+  /** the video's type (formats/<id>): its rules for the story and the shots */
+  videoType?: string | null;
   mode?: Mode;
   claude?: string;
   model?: string;
@@ -139,7 +149,7 @@ export interface Turn { stop(): void }
 /**
  * Run a turn. `onEvent` hears its steps, its words as they come, and then one `done` or `error`.
  */
-export function runTurn({ cwd, prompt, blenderPort, onEvent, style, mode = "blender", claude = process.env.LORANZE_CC_BIN || "claude", model = process.env.LORANZE_MODEL || "opus" }: TurnOptions): Turn {
+export function runTurn({ cwd, prompt, blenderPort, onEvent, style, videoType, mode = "blender", claude = process.env.LORANZE_CC_BIN || "claude", model = process.env.LORANZE_MODEL || "opus" }: TurnOptions): Turn {
   const agentDir = path.join(cwd, "agent");
   mkdirSync(agentDir, { recursive: true });
   const sessionFile = path.join(agentDir, "session");
@@ -152,7 +162,7 @@ export function runTurn({ cwd, prompt, blenderPort, onEvent, style, mode = "blen
   const args = ["-p", "--output-format", "stream-json", "--verbose", "--model", model,
     "--mcp-config", mcp, "--strict-mcp-config", "--tools", web ? WEB_TOOLS.join(",") : "",
     ...(blender ? ["--allowedTools", "mcp__blender"] : web ? ["--allowedTools", ...WEB_TOOLS] : []),
-    "--permission-mode", "dontAsk", "--setting-sources", "", "--append-system-prompt", BRIEFS[mode] + styleBrief(style, mode),
+    "--permission-mode", "dontAsk", "--setting-sources", "", "--append-system-prompt", BRIEFS[mode] + styleBrief(style, mode) + formatBrief(videoType, mode),
     ...(session ? ["--resume", sessionId] : ["--session-id", sessionId])];
   const env = { ...process.env };
   for (const k of Object.keys(env)) if (k.startsWith("ANTHROPIC_")) delete env[k];   // the subscription, never a key

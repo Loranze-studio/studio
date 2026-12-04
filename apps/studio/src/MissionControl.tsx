@@ -10,8 +10,8 @@ import { onEvent } from "./events.ts";
 import { STAGE_NAMES } from "./StageBar.tsx";
 import { ThemeToggle } from "./theme.tsx";
 import { Slider, Swap } from "./motion.tsx";
-import { Activity, Connections, tokens, Usage } from "./MissionPages.tsx";
-import type { AnimateState, Production, RenderState, Stage, Story, ThemeMode, Work } from "@loranze/core/types";
+import { Activity, Connections, tokens, TypeCard, Usage } from "./MissionPages.tsx";
+import type { AnimateState, Production, RenderState, Stage, Story, ThemeMode, TypeReport, Work } from "@loranze/core/types";
 
 /** The production record of a project, read again whenever it (or a stage's files) changes. */
 export function useProduction(id: string | null) {
@@ -185,15 +185,18 @@ export function Overview({ id, title, prod, frame, onStage }: { id: string; titl
   const [shots, setShots] = useState<AnimateState | null>(null);
   const [render, setRender] = useState<RenderState | null>(null);
   const [tab, setTab] = useState<McTab>("board");
+  const [typed, setTyped] = useState<TypeReport | null>(null);
   useEffect(() => {
     let gone = false;
     const readShots = () => api.animate(id).then((a) => { if (!gone) setShots(a); }).catch(() => {});
+    const readType = () => api.typeReport(id).then((r) => { if (!gone) setTyped(r); }).catch(() => {});
     api.story(id).then((s) => { if (!gone) setStory(s); }).catch(() => {});
+    readType();
     readShots();
     api.render(id).then((r) => { if (!gone) setRender(r); }).catch(() => {});
     const stop = onEvent((ev) => {
       if (!("project" in ev) || ev.project !== id) return;
-      if (ev.type === "story") { setStory(ev.story); readShots(); }
+      if (ev.type === "story") { setStory(ev.story); readShots(); readType(); }
       else if (ev.type === "animate") setShots(ev.animate);
       else if (ev.type === "render") setRender(ev.render);
     });
@@ -227,6 +230,7 @@ export function Overview({ id, title, prod, frame, onStage }: { id: string; titl
           <div className="ov-chips">
             {sb && sb.scenes.length > 0 && <span className="badge">{sb.scenes.length} scenes · {nShots} shots</span>}
             {seconds > 0 && <span className="badge">{seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`}</span>}
+            {typed?.type && <span className="badge">{typed.type.name}</span>}
             {frame && <span className="badge">{frame}</span>}
             {story?.brief.topic && story.brief.topic.trim().toLowerCase() !== title.trim().toLowerCase() && <span className="badge clamp1" title={story.brief.topic}>{story.brief.topic}</span>}
           </div>
@@ -251,8 +255,8 @@ export function Overview({ id, title, prod, frame, onStage }: { id: string; titl
         <div className="inline-flex gap-0.5 rounded-full bg-panel-soft p-[3px]">
           {MC_TABS.map(([t, label]) => (
             <button key={t} aria-current={tab === t ? "page" : undefined} onClick={() => setTab(t)}
-              className={`relative isolate cursor-pointer rounded-full border-0 bg-transparent px-4 py-1.5 font-sans text-[13.5px] transition-colors duration-150 ${tab === t ? "font-semibold text-ink" : "text-ink-soft hover:text-ink"}`}>
-              {tab === t && <Slider group="mc-tab" className="absolute inset-0 -z-10 rounded-full bg-panel shadow-[0_1px_3px_rgba(20,60,110,.14)]" />}
+              className={`relative isolate cursor-pointer rounded-full border-0 bg-transparent px-4 py-1.5 font-sans text-[13.5px] transition-colors duration-150 ${tab === t ? "font-semibold text-mark-text" : "text-ink-soft hover:text-ink"}`}>
+              {tab === t && <Slider group="mc-tab" className="absolute inset-0 -z-10 rounded-full bg-mark shadow-[0_1px_3px_rgba(120,110,0,.22)]" />}
               {label}
             </button>
           ))}
@@ -341,6 +345,7 @@ export function Overview({ id, title, prod, frame, onStage }: { id: string; titl
 
         <aside className="ov-side">
           {final && vertical && video}
+          <TypeCard id={id} report={typed} />
           <section className="card">
             <div className="card-head"><h3>Now</h3></div>
             {prod.running.length ? <ul className="ov-list">{prod.running.map((w) => <Running key={w.id} w={w} />)}</ul> : <p className="muted small">Nothing running.</p>}

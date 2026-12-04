@@ -159,5 +159,10 @@ Loranze home:
   idea, 2D or 3D, a style from `styles/*/style.json`, frame, length, sound, rules: the idea, length and rules start
   the brief), a Light / Dark / System theme button, animations with Motion, and the studio's move to Tailwind
   (Home first; styles.css holds the screens not moved yet).
+- **Built (2026-12-04, later):** Mission Control's Activity, Usage and Connections pages and the log viewer; and
+  **types of video** (`formats/`): Explainer, Story short, Character comedy, Documentary, Cinematic, Product /
+  promo and Animation. The new-video form asks for one; the AI is given its
+  brief for the story, the characters and the shots; and the Board measures the story against it (words for the
+  length, the pace, who speaks, hero frames) and lists the rest of its checklist for the reviews to come.
 - **Next:** the library on disk and linking in the bridge, then Characters, World, Animate (on today's shot editing)
   and Studio. See docs/ROADMAP.md.

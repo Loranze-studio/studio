@@ -1,0 +1,49 @@
+{
+  "name": "Documentary",
+  "about": "Real history or events, retold. A narrator guides; maps, dates and places make it feel true.",
+  "order": 4,
+  "voice": "narrator",
+  "length": 90,
+  "lengths": [
+    60,
+    90,
+    180
+  ],
+  "frame": "16:9",
+  "pace": {
+    "every": 4,
+    "shortest": 2,
+    "longest": 8
+  },
+  "wordsPerSecond": [
+    2.0,
+    2.5
+  ],
+  "heroFrames": [],
+  "approval": [
+    "story",
+    "world",
+    "animate"
+  ],
+  "checks": {
+    "story": [
+      "Facts are real and dated; nothing invented presented as fact",
+      "A clear time line: when and where for every scene",
+      "A question or mystery set up early and answered",
+      "Title cards for places and dates",
+      "The script fits the length"
+    ],
+    "characters": [
+      "Real people look like their time: clothes, hair, props",
+      "Their names are said or shown when they appear"
+    ],
+    "world": [
+      "Every place fits its period and region",
+      "A map or establishing set for each new place"
+    ],
+    "animate": [
+      "Title cards on for at least 2 s",
+      "Slow, steady camera; no flashy moves"
+    ]
+  }
+}

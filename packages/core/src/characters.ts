@@ -312,7 +312,7 @@ export function castAiStart(p: string, { message, say = null }: { message?: unkn
   broadcast({ type: "cast-ai", project: p, phase: "start", message: say ?? msg });
   try {
     turn.run = runTurn({
-      cwd: projectPath(p), prompt, style: project.style, mode: "cast",
+      cwd: projectPath(p), prompt, style: project.style, videoType: project.videoType, mode: "cast",
       onEvent: (ev) => {
         if (ev.type === "text") broadcast({ type: "cast-ai", project: p, phase: "text", text: withoutCastBlock(ev.text) });
         else if (ev.type === "done" || ev.type === "error") finishCast(p, ev);

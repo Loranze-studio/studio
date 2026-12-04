@@ -11,7 +11,7 @@ import { api } from "./api.ts";
 import { onEvent } from "./events.ts";
 import { STAGE_NAMES } from "./StageBar.tsx";
 import { AnimatePresence, Collapse, motion, Slider, SPRING } from "./motion.tsx";
-import type { AiUsage, Check, Connections as ConnectionsT, LogName, LogTail, Production, ProductionEvent, Spent, Stage } from "@loranze/core/types";
+import type { AiUsage, Check, Connections as ConnectionsT, LogName, LogTail, Production, ProductionEvent, Spent, Stage, TypeCheck, TypeReport } from "@loranze/core/types";
 
 // ---------- shared bits ----------
 
@@ -39,8 +39,8 @@ function Pills<T extends string>({ value, options, onChange, group }: { value: T
     <div className="inline-flex flex-wrap gap-0.5 rounded-full bg-panel-soft p-[3px]" role="radiogroup">
       {options.map(([v, label]) => (
         <button key={v} role="radio" aria-checked={value === v} onClick={() => onChange(v)}
-          className={`relative isolate cursor-pointer rounded-full border-0 bg-transparent px-3 py-[5px] font-sans text-[12.5px] transition-colors duration-150 ${value === v ? "font-semibold text-ink" : "text-ink-soft hover:text-ink"}`}>
-          {value === v && <Slider group={group} className="absolute inset-0 -z-10 rounded-full bg-panel shadow-[0_1px_3px_rgba(20,60,110,.14)]" />}
+          className={`relative isolate cursor-pointer rounded-full border-0 bg-transparent px-3 py-[5px] font-sans text-[12.5px] transition-colors duration-150 ${value === v ? "font-semibold text-mark-text" : "text-ink-soft hover:text-ink"}`}>
+          {value === v && <Slider group={group} className="absolute inset-0 -z-10 rounded-full bg-mark shadow-[0_1px_3px_rgba(120,110,0,.22)]" />}
           {label}
         </button>
       ))}
@@ -414,5 +414,50 @@ export function Connections() {
         </AnimatePresence>
       </div>
     </div>
+  );
+}
+
+// ---------- the video's type, and how the work measures up to it ----------
+
+const CHECK_TONE: Record<TypeCheck["state"], string> = { ok: "bg-fresh", warn: "bg-warm", todo: "bg-line" };
+const STAGE_WORD: Record<string, string> = { story: "Story", characters: "Characters", world: "World", animate: "Animate", studio: "Studio" };
+
+/** The type card on the Board: the type, Loranze's own checks of the story against it, and the checklist for review. */
+export function TypeCard({ id, report }: { id: string; report: TypeReport | null }) {
+  const [open, setOpen] = useState(false);
+  if (!report?.type) return null;
+  const t = report.type;
+  const measured = report.checks.filter((c) => c.state !== "todo" || !c.say.startsWith("To be looked at"));
+  const review = report.checks.filter((c) => !measured.includes(c));
+  const warn = measured.filter((c) => c.state === "warn").length;
+  return (
+    <section className="card" aria-labelledby={`type-${id}`}>
+      <div className="card-head">
+        <h3 id={`type-${id}`}>Type</h3>
+        <span className="grow" />
+        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${warn ? "bg-tint-warm text-warm" : "bg-tint-fresh text-fresh"}`}>{warn ? `${warn} to fix` : "On track"}</span>
+      </div>
+      <p className="m-0 font-serif text-[20px] leading-tight">{t.name}</p>
+      <p className="mt-1 mb-3 text-[12.5px] text-muted">{t.about}</p>
+      <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+        {measured.map((c) => (
+          <li key={c.name} className="flex gap-2.5">
+            <span className={`mt-[6px] size-2 flex-none rounded-full ${CHECK_TONE[c.state]}`} aria-hidden="true" />
+            <span className="min-w-0 text-[12.5px]"><strong className="font-semibold text-ink">{c.name}. </strong><span className="text-ink-soft">{c.say}</span></span>
+          </li>
+        ))}
+      </ul>
+      {review.length > 0 && (
+        <>
+          <button className="btn-text mt-3 text-[12.5px]" onClick={() => setOpen((o) => !o)} aria-expanded={open}>{open ? "Hide" : "Show"} the type's checklist ({review.length})</button>
+          <Collapse open={open}>
+            <ul className="m-0 mt-2 list-none p-0 text-[12.5px] text-ink-soft">
+              {review.map((c) => <li key={`${c.stage}-${c.name}`} className="py-0.5"><span className="text-muted">{STAGE_WORD[c.stage] ?? c.stage} · </span>{c.name}</li>)}
+            </ul>
+            <p className="m-0 mt-1.5 text-[11.5px] text-muted">Reviewed after each stage, once reviews arrive (phase 5).</p>
+          </Collapse>
+        </>
+      )}
+    </section>
   );
 }

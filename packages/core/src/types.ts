@@ -30,6 +30,9 @@ export interface ProjectMeta {
   created: string;
   /** What the new-video form asked for (the idea, 2D or 3D, length, sound, rules). */
   options?: VideoOptions;
+  /** The video's type (formats/<id>: explainer, story-short…): its story shape, pace, voice and checks. None: older
+   * videos, made before types, which follow their style alone. */
+  videoType?: string;
 }
 
 /** 2D (drawn: Grease Pencil) or 3D (a lit 3D world filmed with cameras). */
@@ -45,6 +48,33 @@ export interface StyleCard {
   /** a few of its colours, for the swatch */
   colours: string[];
 }
+/** Who speaks in a type of video. */
+export type TypeVoice = "narrator" | "characters" | "both";
+/** formats/<id>/format.json: a type of video. The style is the look; the type is the shape. Any type × any style. */
+export interface VideoType {
+  id: string;
+  name: string;
+  about: string;
+  voice: TypeVoice;
+  /** its usual length (s), and the lengths the form offers */
+  length: number;
+  lengths: number[];
+  frame: string;
+  /** a new picture about every `every` s; a shot lasts `shortest`–`longest` s */
+  pace: { every: number; shortest: number; longest: number };
+  /** spoken words a second, low–high: the script's budget */
+  wordsPerSecond: [number, number];
+  /** the hero frames the story must name in its shots ("OPENING: …"); none for most types */
+  heroFrames: string[];
+  /** the stages that wait for the user's approval (enforced from piece 5) */
+  approval: Stage[];
+  /** each stage's checklist */
+  checks: Partial<Record<Stage, string[]>>;
+}
+/** One of the type's checks on the work so far. */
+export interface TypeCheck { stage: Stage; name: string; state: "ok" | "warn" | "todo"; say: string }
+/** GET /api/projects/:p/type: the video's type and how the work measures up to it. */
+export interface TypeReport { type: VideoType | null; checks: TypeCheck[] }
 /** A new video's sound: a narrator, a music track, sound effects. */
 export interface VideoSound {
   voiceover: boolean;

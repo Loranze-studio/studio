@@ -18,6 +18,7 @@
   --color-on-accent: var(--on-accent);
   --color-mark: var(--mark);
   --color-on-mark: var(--on-mark);
+  --color-mark-text: var(--mark-text);
   --color-danger: var(--danger);
   --color-fresh: var(--fresh);
   --color-warm: var(--warm);
@@ -48,3 +49,12 @@
 @utility beacon { animation: beacon 1.8s cubic-bezier(.2, 0, 0, 1) infinite; }
 @utility beacon-slow { animation: beacon 2.8s cubic-bezier(.2, 0, 0, 1) infinite; }
 @media (prefers-reduced-motion: reduce) { .beacon, .beacon-slow { animation: none; } }
+
+/* The new-video form's 3D cube (DimPicker): it turns while 3D is picked, or its card is hovered. */
+@keyframes dim-turn {
+  from { transform: rotateX(-24deg) rotateY(-35deg); }
+  to { transform: rotateX(-24deg) rotateY(325deg); }
+}
+.dim-cube { transform-style: preserve-3d; transform: rotateX(-24deg) rotateY(-35deg); animation: dim-turn 7s linear infinite; animation-play-state: paused; }
+.dim-card[aria-checked="true"] .dim-cube, .dim-card:hover .dim-cube { animation-play-state: running; }
+@media (prefers-reduced-motion: reduce) { .dim-cube { animation: none; } }

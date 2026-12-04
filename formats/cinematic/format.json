@@ -1,0 +1,52 @@
+{
+  "name": "Cinematic",
+  "about": "A trailer, a teaser or a mood piece. Music leads, words are few, every shot is a picture worth pausing on.",
+  "order": 5,
+  "voice": "both",
+  "length": 45,
+  "lengths": [
+    30,
+    45,
+    60
+  ],
+  "frame": "16:9",
+  "pace": {
+    "every": 2.5,
+    "shortest": 0.8,
+    "longest": 6
+  },
+  "wordsPerSecond": [
+    0.4,
+    1.4
+  ],
+  "heroFrames": [
+    "OPENING",
+    "PEAK",
+    "FINAL"
+  ],
+  "approval": [
+    "story",
+    "world",
+    "animate"
+  ],
+  "checks": {
+    "story": [
+      "Beats that build: calm \u2192 rising \u2192 peak \u2192 release",
+      "Few words: lines and title cards are sparse",
+      "A promise of motion: no slideshow of still pictures",
+      "Hero frames named: the opening, the peak, the final image",
+      "Music planned for every beat"
+    ],
+    "characters": [
+      "Strong silhouettes that read in low light"
+    ],
+    "world": [
+      "Every set has a mood: light and colour decided per beat"
+    ],
+    "animate": [
+      "Every shot moves",
+      "Light and colour carry the mood",
+      "Cuts speed up toward the peak"
+    ]
+  }
+}

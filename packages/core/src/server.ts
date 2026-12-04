@@ -9,7 +9,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createProject, importShot, listProjects, listStyles, projectPath, readProject, shotPath } from "./projects.ts";
+import { createProject, importShot, listProjects, listStyles, listVideoTypes, projectPath, readProject, readVideoType, shotPath } from "./projects.ts";
+import { typeReport } from "./videotypes.ts";
 import { prepareBlenderMcp } from "@loranze/agent";
 import { draftStory, readStory, useTopic, setStage, stageStatus, storyAiStart, storyAiStop, storyUndo, writeStory } from "./story.ts";
 import { acceptNewer, answerPending, castAiStart, castAiStop, changeLook, libraryThumb, readCast, selectCharacter, showSelected, thumbFile, useFromLibrary } from "./characters.ts";
@@ -73,7 +74,8 @@ function newVideo(b: Raw) {
     const sound = [o.sound.voiceover && "a narrator", o.sound.music && `a music track${o.sound.musicMood ? ` (${o.sound.musicMood})` : ""}`, o.sound.sfx && "sound effects"].filter(Boolean);
     const notes = [o.idea.length > 500 ? `The idea in full: ${o.idea}` : "", o.rules.length ? `Rules: ${o.rules.join("; ")}.` : "",
       `Sound: ${sound.length ? sound.join(", ") : "none"}.`, `Made in ${o.dim.toUpperCase()}.`].filter(Boolean).join("\n");
-    writeStory(p.id, { brief: { topic: o.idea.slice(0, 500), seconds: o.length || null, notes: notes.slice(0, 1500) } });
+    // no length asked for: the type's usual one
+    writeStory(p.id, { brief: { topic: o.idea.slice(0, 500), seconds: o.length || readVideoType(p.videoType)?.length || null, notes: notes.slice(0, 1500) } });
   }
   return p;
 }
@@ -88,6 +90,8 @@ const routes: Route[] = [
   ["GET", /^\/api\/theme$/, () => ({ mode: theme() })],
   ["POST", /^\/api\/theme$/, (_m, b) => setTheme(b.mode)],
   ["POST", /^\/api\/view$/, (_m, b) => openAndShow(b)],
+  ["GET", /^\/api\/formats$/, () => listVideoTypes()],
+  ["GET", /^\/api\/projects\/([^/]+)\/type$/, ([p]) => typeReport(p)],
   ["GET", /^\/api\/styles$/, () => listStyles()],
   ["GET", /^\/api\/connections$/, () => connections((server.address() as AddressInfo).port)],
   ["GET", /^\/api\/logs\/([a-z]+)$/, ([name], q) => tailLog(name, Number(q.lines) || 400)],

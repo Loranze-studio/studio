@@ -1,12 +1,15 @@
-// The new-video form, as the Loranze web app's: the idea, 2D or 3D, a style, the frame, the length, the sound and
+// The new-video form, as the Loranze web app's: the idea, the type of video (formats/), 2D or 3D, a style, the frame, the length, the sound and
 // the rules. Starting makes the project and opens its Story with this as the brief (server.ts newVideo).
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api.ts";
-import { AnimatePresence, Collapse, motion, Slider, SPRING, Swap } from "./motion.tsx";
-import type { Dim, StyleCard, VideoOptions, VideoSound } from "@loranze/core/types";
+import { DimPicker } from "./DimPicker.tsx";
+import { TypePicker } from "./TypePicker.tsx";
+import { AnimatePresence, Collapse, motion, SPRING, Swap } from "./motion.tsx";
+import type { Dim, StyleCard, VideoOptions, VideoSound, VideoType } from "@loranze/core/types";
 
 interface Draft {
   idea: string;
+  type: string;
   dim: Dim;
   style: string;
   frame: string;
@@ -14,7 +17,7 @@ interface Draft {
   sound: VideoSound;
   rules: string[];
 }
-const FRESH: Draft = { idea: "", dim: "3d", style: "toon-shorts", frame: "9:16", length: 0, sound: { voiceover: true, music: false, sfx: true }, rules: [] };
+const FRESH: Draft = { idea: "", type: "explainer", dim: "3d", style: "toon-shorts", frame: "9:16", length: 0, sound: { voiceover: true, music: false, sfx: true }, rules: [] };
 /** What's written so far, kept in this page so leaving (or a reload) doesn't lose it. */
 const DRAFT_KEY = "loranze:new-video";
 
@@ -29,12 +32,14 @@ const FRAMES = [
   { v: "1:1", label: "Square", hint: "1:1 · feeds" },
 ];
 const LENGTHS = [
-  { s: 0, label: "Auto", hint: "Loranze picks a length that suits the idea" },
+  { s: 0, label: "Auto", hint: "The type's usual length" },
   { s: 30, label: "30 s", hint: "A short clip" },
-  { s: 60, label: "1 min", hint: "A short: what this style is made for" },
+  { s: 45, label: "45 s", hint: "A tight short" },
+  { s: 60, label: "1 min", hint: "A short" },
   { s: 90, label: "90 s", hint: "A longer short" },
   { s: 180, label: "3 min", hint: "Room to explain properly" },
 ];
+const secs = (s: number) => (s % 60 ? `${s} s` : `${s / 60} min`);
 const MOODS = ["Auto", "Upbeat", "Calm", "Playful", "Dramatic", "Mysterious"];
 const RULE_IDEAS = ["Keep on-screen text under 6 words", "Explain it for 10-year-olds", "End on one clear takeaway", "No villains, keep it kind"];
 
@@ -61,6 +66,7 @@ export function NewVideo({ onMade }: { onMade: (id: string) => void }) {
   const set = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }));
   useEffect(() => { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(d)); } catch { /* not kept: fine */ } }, [d]);
   const [styles, setStyles] = useState<StyleCard[] | null>(null);
+  const [types, setTypes] = useState<VideoType[] | null>(null);
   const [voices, setVoices] = useState<boolean | null>(null);
   const [rule, setRule] = useState("");
   const [busy, setBusy] = useState(false);
@@ -68,6 +74,7 @@ export function NewVideo({ onMade }: { onMade: (id: string) => void }) {
   const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     api.styles().then(setStyles).catch(() => setStyles([]));
+    api.formats().then(setTypes).catch(() => setTypes([]));
     api.voices().then((v) => setVoices(v.configured)).catch(() => setVoices(null));
   }, []);
 
@@ -77,6 +84,7 @@ export function NewVideo({ onMade }: { onMade: (id: string) => void }) {
   // a 2D/3D switch keeps the style if it has both, else takes the first of the other kind
   useEffect(() => { if (styles && !style && shown[0]) pickStyle(shown[0]); }, [styles, d.dim]);   // eslint-disable-line react-hooks/exhaustive-deps
 
+  const type = types?.find((t) => t.id === d.type) ?? types?.[0];
   const addRule = (t: string) => { t = t.trim(); if (t && !d.rules.includes(t)) set({ rules: [...d.rules, t] }); setRule(""); };
   const ready = !!style && d.idea.trim().length >= 12 && !busy;
   const go = async () => {
@@ -84,7 +92,7 @@ export function NewVideo({ onMade }: { onMade: (id: string) => void }) {
     setBusy(true); setErr(null);
     const options: VideoOptions = { idea: d.idea.trim(), dim: d.dim, length: d.length, sound: d.sound, rules: d.rules };
     try {
-      const p = await api.createProject("", style!.id, d.frame, options);
+      const p = await api.createProject("", style!.id, d.frame, options, type?.id);
       try { localStorage.removeItem(DRAFT_KEY); } catch { /* fine */ }
       onMade(p.id);
     } catch (x) { setErr((x as Error).message); setBusy(false); }
@@ -112,11 +120,16 @@ export function NewVideo({ onMade }: { onMade: (id: string) => void }) {
       </div>
 
       <fieldset className="nv-field">
-        <legend className="label">2D or 3D</legend>
-        <div className="seg" role="radiogroup" aria-label="2D or 3D">
-          <button type="button" role="radio" aria-checked={d.dim === "2d"} className={d.dim === "2d" ? "on" : ""} onClick={() => set({ dim: "2d" })} title="Drawn characters and motion graphics (Blender's Grease Pencil)">{d.dim === "2d" && <Slider group="nv-dim" />}2D</button>
-          <button type="button" role="radio" aria-checked={d.dim === "3d"} className={d.dim === "3d" ? "on" : ""} onClick={() => set({ dim: "3d" })} title="A 3D world with characters, lit and filmed with cameras">{d.dim === "3d" && <Slider group="nv-dim" />}3D</button>
-        </div>
+        <legend className="label">Type of video</legend>
+        {!types || !type ? <p className="muted small">Loading the types…</p> : (
+          <TypePicker types={types} value={type} seconds={d.length} onChange={(t) => set({ type: t.id, frame: t.frame })} />
+        )}
+      </fieldset>
+
+      <fieldset className="nv-field">
+        <legend className="label">Video dimension</legend>
+        <DimPicker value={d.dim} onChange={(dim) => set({ dim })}
+          styles={styles && { "2d": styles.filter((s) => s.dims.includes("2d")).length, "3d": styles.filter((s) => s.dims.includes("3d")).length }} />
       </fieldset>
 
       <fieldset className="nv-field">
@@ -152,7 +165,7 @@ export function NewVideo({ onMade }: { onMade: (id: string) => void }) {
         <fieldset className="nv-field">
           <legend className="label">Length</legend>
           <div className="pills">
-            {LENGTHS.map((l) => <Pill key={l.s} on={d.length === l.s} onClick={() => set({ length: l.s })} title={l.hint}>{l.label}</Pill>)}
+            {LENGTHS.map((l) => <Pill key={l.s} on={d.length === l.s} onClick={() => set({ length: l.s })} title={l.s || !type ? l.hint : `${l.hint}: ${secs(type.length)} for ${type.name}`}>{l.s || !type ? l.label : `Auto · ${secs(type.length)}`}</Pill>)}
           </div>
         </fieldset>
       </div>

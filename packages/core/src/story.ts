@@ -147,7 +147,8 @@ export function chooseTopic(p: string, topicId: string): Story {
 /** What Loranze AI is asked when it drafts the whole story at once (after a topic is picked, or from the board). */
 const DRAFT = "Draft the whole story now, in this one answer, without asking anything first: three hooks (set `hook` " +
   "to the strongest), the script, and every scene and shot. Build it on the brief's topic, catch and audience, follow " +
-  "its requirements (notes) and length if set (else the style's usual length). Then say in a sentence what you made " +
+  "its requirements (notes) and length if set (else the type's usual length), and the video type's rules: who speaks, the " +
+  "pace, the word budget. Then say in a sentence what you made " +
   "and what I might want to change.";
 
 /** Pick a topic and have Loranze AI draft the whole story from it straight away (the one-click script). */
@@ -393,7 +394,7 @@ export async function storyAiStart(p: string, { message, say = null }: { message
   broadcast({ type: "story-ai", project: p, phase: "start", message: say ? text(say, 200) : msg });
   try {
     turn.run = runTurn({
-      cwd: projectPath(p), prompt, style: project.style, mode,
+      cwd: projectPath(p), prompt, style: project.style, videoType: project.videoType, mode,
       onEvent: (ev) => {
         if (ev.type === "step") broadcast({ type: "story-ai", project: p, phase: "step", say: ev.say });
         else if (ev.type === "text") broadcast({ type: "story-ai", project: p, phase: "text", text: withoutBlock(ev.text) });
