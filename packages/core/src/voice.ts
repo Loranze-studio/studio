@@ -103,7 +103,7 @@ export async function recordVoice(p: string) {
       const timed = timeShots(p);
       broadcast({ type: "voice-record", project: p, phase: "done", done: job.done, total: job.total, characters, timed, stopped: job.stopped });
     } catch (e) {
-      broadcast({ type: "voice-record", project: p, phase: "error", message: (e as Error).message, done: job.done, total: job.total });
+      broadcast({ type: "voice-record", project: p, phase: "error", message: (e as Error).message, done: job.done, total: job.total, characters });
     } finally {
       recording.delete(p);
       broadcast({ type: "voice", project: p, voice: await readVoice(p).catch(() => null) });

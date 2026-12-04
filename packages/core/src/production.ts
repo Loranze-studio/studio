@@ -2,15 +2,18 @@
 // production/: what is being made for a project, kept in the project folder (docs/PROJECT_FORMAT.md), so it is true
 // after a restart and the same for every panel. Nothing here drives the work: it listens to what the stages already
 // tell the studio and writes it down.
-//   production/state.json    what's running now (with its progress), the last finished work, money spent
-//   production/events.jsonl  one line per thing that happened, oldest first
+//   production/state.json    what's running now (with its progress), the last finished work, and the totals: the AI's
+//                            tokens, turns, time and money (all, per stage, per model), the voice's characters,
+//                            Blender's render time
+//   production/events.jsonl  one line per thing that happened, oldest first: each AI step with its tool, and each end
+//                            with how it ended, how long it took and what the AI used
 // Observability must never break production: every write here swallows its own errors.
-import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readSync, statSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import path from "node:path";
 import { listProjects, projectPath, readJson, readProject, writeJson } from "./projects.ts";
 import { broadcast, currentView, followAll, heldBy } from "./shots.ts";
 import { stageStatus } from "./story.ts";
-import type { DashboardProject, Production, ProductionEvent, ProductionState, Stage, StudioEvent, Work, WorkKind, WorkStatus } from "./types.ts";
+import type { ActivityPage, AiUsage, DashboardProject, Production, ProductionEvent, ProductionState, Spent, Stage, StudioEvent, Work, WorkKind, WorkStatus } from "./types.ts";
 
 const RECENT = 30;      // finished work kept in state.json
 const EVENTS = 80;      // events returned to the board
@@ -19,11 +22,35 @@ const stateFile = (p: string) => path.join(dirOf(p), "state.json");
 const eventsFile = (p: string) => path.join(dirOf(p), "events.jsonl");
 const now = () => new Date().toISOString();
 const mtime = (f: string) => { try { return statSync(f).mtimeMs; } catch { return 0; } };
-const empty = (): ProductionState => ({ updated: now(), running: [], recent: [], spent: { ai_usd: 0 } });
+const noSpend = (): Spent => ({
+  ai_usd: 0, ai: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, webSearches: 0, turns: 0, apiMs: 0, usd: 0, aiTurns: 0, ms: 0 },
+  byStage: {}, byModel: {}, tools: {}, voice: { characters: 0, lines: 0 }, render: { runs: 0, shots: 0, ms: 0 },
+});
+const empty = (): ProductionState => ({ updated: now(), running: [], recent: [], spent: noSpend() });
 
 export function readState(p: string): ProductionState {
   const s = readJson<Partial<ProductionState>>(stateFile(p), {});
-  return { ...empty(), ...s, running: s.running ?? [], recent: s.recent ?? [], spent: { ai_usd: s.spent?.ai_usd ?? 0 } };
+  // older state.json files kept only ai_usd: the rest starts at zero
+  const sp = { ...noSpend(), ...(s.spent ?? {}) } as Spent;
+  sp.ai = { ...noSpend().ai, ...(s.spent?.ai ?? {}) };
+  sp.voice = { ...noSpend().voice, ...(s.spent?.voice ?? {}) };
+  sp.render = { ...noSpend().render, ...(s.spent?.render ?? {}) };
+  return { ...empty(), ...s, running: s.running ?? [], recent: s.recent ?? [], spent: sp };
+}
+
+const r4 = (n: number) => Math.round(n * 10000) / 10000;
+/** Add one AI turn's use to the totals (all, its stage, each model, each tool). */
+function addUsage(sp: Spent, stage: Stage, u: AiUsage, ms: number) {
+  const a = sp.ai;
+  a.input += u.input; a.output += u.output; a.cacheRead += u.cacheRead; a.cacheWrite += u.cacheWrite;
+  a.webSearches += u.webSearches; a.turns += u.turns; a.apiMs += u.apiMs; a.usd = r4(a.usd + u.usd); a.aiTurns += 1; a.ms += ms;
+  const st = (sp.byStage[stage] ??= { usd: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, aiTurns: 0, ms: 0 });
+  st.usd = r4(st.usd + u.usd); st.input += u.input; st.output += u.output; st.cacheRead += u.cacheRead; st.cacheWrite += u.cacheWrite; st.aiTurns += 1; st.ms += ms;
+  for (const [name, m] of Object.entries(u.models)) {
+    const x = (sp.byModel[name] ??= { usd: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
+    x.usd = r4(x.usd + m.usd); x.input += m.input; x.output += m.output; x.cacheRead += m.cacheRead; x.cacheWrite += m.cacheWrite;
+  }
+  for (const [t, n] of Object.entries(u.tools)) sp.tools[t] = (sp.tools[t] ?? 0) + n;
 }
 let touched = false;   // record() wrote something: the panels are told once it's done
 function save(p: string, s: ProductionState) {
@@ -52,6 +79,30 @@ export function readEvents(p: string, n = EVENTS): ProductionEvent[] {
     for (const l of lines.slice(-n)) { try { out.push(JSON.parse(l)); } catch { /* a torn line */ } }
     return out;
   } finally { closeSync(fd); }
+}
+
+/**
+ * The whole log, newest first, a page at a time: `before` skips that many of the newest; `stage` and `kind` filter;
+ * `q` finds words in the text. The file only grows, and a long video's log is a few MB at most.
+ */
+export function readActivity(p: string, { before = 0, limit = 200, stage, kind, q }: { before?: number; limit?: number; stage?: string; kind?: string; q?: string } = {}): ActivityPage {
+  const f = eventsFile(p);
+  if (!existsSync(f)) return { events: [], total: 0, more: false };
+  const words = q?.trim().toLowerCase();
+  const all: ProductionEvent[] = [];
+  for (const l of readFileSync(f, "utf8").split("\n")) {
+    if (!l) continue;
+    try {
+      const e: ProductionEvent = JSON.parse(l);
+      if (stage && e.stage !== stage) continue;
+      if (kind && e.kind !== kind) continue;
+      if (words && !`${e.text} ${e.tool ?? ""} ${e.error ?? ""}`.toLowerCase().includes(words)) continue;
+      all.push(e);
+    } catch { /* a torn line */ }
+  }
+  all.reverse();
+  const n = Math.max(1, Math.min(1000, limit)), from = Math.max(0, before);
+  return { events: all.slice(from, from + n), total: all.length, more: from + n < all.length };
 }
 
 /** Everything Mission Control shows for a project. */
@@ -92,25 +143,43 @@ function begin(p: string, w: { id: string; kind: WorkKind; stage: Stage; label: 
   save(p, s);
   log(p, { kind: "start", stage: w.stage, work: w.id, text: w.label + (w.note ? `: ${w.note}` : "") });
 }
-function update(p: string, id: string, change: Partial<Pick<Work, "note" | "progress">>, step?: string) {
+function update(p: string, id: string, change: Partial<Pick<Work, "note" | "progress">>, step?: string, tool?: string) {
   const s = readState(p);
   const w = s.running.find((x) => x.id === id);
   if (!w) return;
   Object.assign(w, change);
+  if (step) w.steps = (w.steps ?? 0) + 1;
   save(p, s);
-  if (step) log(p, { kind: "step", stage: w.stage, work: id, text: step });
+  if (step) log(p, { kind: "step", stage: w.stage, work: id, text: step, ...(tool ? { tool } : {}) });
 }
-function end(p: string, id: string, status: Exclude<WorkStatus, "running">, extra: Partial<Pick<Work, "error" | "cost" | "note" | "progress">> = {}) {
+type EndExtra = Partial<Pick<Work, "error" | "cost" | "note" | "progress" | "usage">>;
+/** Work ended. Returns it (with how long it ran), or null if it wasn't running. */
+function end(p: string, id: string, status: Exclude<WorkStatus, "running">, extra: EndExtra = {}): Work | null {
   const s = readState(p);
   const i = s.running.findIndex((x) => x.id === id);
-  if (i < 0) return;
+  if (i < 0) return null;
   const [w] = s.running.splice(i, 1);
-  Object.assign(w, extra, { status, ended: now() });
-  if (extra.cost) s.spent.ai_usd = Math.round((s.spent.ai_usd + extra.cost) * 10000) / 10000;
+  const ended = now(), ms = Math.max(0, Date.parse(ended) - Date.parse(w.started)) || 0;
+  for (const [k, v] of Object.entries(extra)) if (v !== undefined) (w as any)[k] = v;
+  Object.assign(w, { status, ended, ms });
+  const cost = extra.usage?.usd || extra.cost || 0;
+  if (cost) s.spent.ai_usd = r4(s.spent.ai_usd + cost);
+  if (extra.usage) addUsage(s.spent, w.stage, { ...extra.usage, usd: cost }, ms);
+  if (w.kind === "voice" && w.progress) s.spent.voice.lines += w.progress.done;
+  if (w.kind === "render") { s.spent.render.runs += status === "done" ? 1 : 0; s.spent.render.ms += ms; s.spent.render.shots += w.progress?.done ?? 0; }
   s.recent = [w, ...s.recent].slice(0, RECENT);
   save(p, s);
   const how = { done: "finished", failed: "failed", stopped: "was stopped", interrupted: "was interrupted" }[status];
-  log(p, { kind: "end", stage: w.stage, work: id, text: `${w.label} ${how}${extra.error ? `: ${extra.error}` : ""}` });
+  log(p, { kind: "end", stage: w.stage, work: id, text: `${w.label} ${how}${extra.error ? `: ${extra.error}` : ""}`, status, ms,
+    ...(extra.usage ? { usage: { ...extra.usage, usd: cost } } : {}), ...(extra.error ? { error: extra.error } : {}) });
+  return w;
+}
+/** The voice's characters, once its recording ends. */
+function addVoiceChars(p: string, n: number) {
+  if (!n) return;
+  const s = readState(p);
+  s.spent.voice.characters += n;
+  save(p, s);
 }
 const isRunning = (p: string, id: string) => readState(p).running.some((x) => x.id === id);
 
@@ -144,8 +213,8 @@ export function record(ev: StudioEvent) {
       if (!("shot" in ev)) return;
       const { stage, what } = where(ev.shot), id = `shot-ai:${ev.shot}`;
       if (ev.phase === "start") begin(p, { id, kind: "shot-ai", stage, label: `Loranze AI on ${what}`, note: short(ev.message) });
-      else if (ev.phase === "step") update(p, id, { note: ev.say }, ev.say);
-      else if (ev.phase === "done") end(p, id, "done", { cost: ev.cost, note: ev.reverted ? "undone: it changed things outside the selection" : `${ev.changed.length} things changed` });
+      else if (ev.phase === "step") update(p, id, { note: ev.say }, ev.say, ev.tool);
+      else if (ev.phase === "done") end(p, id, "done", { cost: ev.cost, usage: ev.usage, note: ev.reverted ? "undone: it changed things outside the selection" : `${ev.changed.length} things changed` });
       else if (ev.phase === "error") end(p, id, ev.stopped ? "stopped" : "failed", { error: ev.stopped ? undefined : ev.message });
       return;
     }
@@ -155,7 +224,7 @@ export function record(ev: StudioEvent) {
       const label = ev.type === "story-ai" ? "Loranze AI on the story" : "Loranze AI on the characters";
       if (ev.phase === "start") begin(p, { id, kind: ev.type, stage, label, note: short(ev.message) });
       else if (ev.phase === "step") update(p, id, { note: ev.say }, ev.say);
-      else if (ev.phase === "done") end(p, id, "done", { cost: "cost" in ev ? ev.cost : undefined, error: ev.problem ?? undefined });
+      else if (ev.phase === "done") end(p, id, "done", { cost: ev.cost, usage: ev.usage, error: ev.problem ?? undefined });
       else if (ev.phase === "error") end(p, id, ev.stopped ? "stopped" : "failed", { error: ev.stopped ? undefined : ev.message });
       return;
     }
@@ -190,8 +259,8 @@ export function record(ev: StudioEvent) {
     case "voice-record": {
       if (ev.phase === "start") begin(p, { id: "voice", kind: "voice", stage: "story", label: "Recording the voice", progress: { done: 0, total: ev.total } });
       else if (ev.phase === "line") update(p, "voice", { progress: { done: ev.done ?? 0, total: ev.total }, note: ev.line ? `line ${ev.line}` : undefined });
-      else if (ev.phase === "done") end(p, "voice", ev.stopped ? "stopped" : "done", { progress: { done: ev.done ?? 0, total: ev.total } });
-      else if (ev.phase === "error") end(p, "voice", "failed", { error: ev.message });
+      else if (ev.phase === "done") { end(p, "voice", ev.stopped ? "stopped" : "done", { progress: { done: ev.done ?? 0, total: ev.total } }); addVoiceChars(p, ev.characters ?? 0); }
+      else if (ev.phase === "error") { end(p, "voice", "failed", { error: ev.message, progress: { done: ev.done ?? 0, total: ev.total } }); addVoiceChars(p, ev.characters ?? 0); }
       return;
     }
     case "stage":

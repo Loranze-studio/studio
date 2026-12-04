@@ -1,7 +1,7 @@
 // The local Loranze service (packages/core/src/server.ts). The token rides along as a cookie or the app's header.
 // Every call answers with the type the core sends (packages/core/src/types.ts).
 import type {
-  AnimateState, CastState, DashboardProject, Look, Manifest, ManifestObject, Project, ProjectSummary, RenderEngine, RenderQuality,
+  ActivityPage, AnimateState, CastState, Connections, DashboardProject, LogName, LogTail, Look, Manifest, ManifestObject, Project, ProjectSummary, RenderEngine, RenderQuality,
   Production, RenderState, SetsState, ShotStatus, Stage, StageState, Story, StoryChange, StyleCard, ThemeMode, VideoOptions, View, Voice, VoiceState,
 } from "@loranze/core/types";
 
@@ -27,6 +27,11 @@ export const api = {
   theme: () => call<{ mode: ThemeMode }>("GET", "/api/theme"),
   setTheme: (mode: ThemeMode) => call<{ mode: ThemeMode }>("POST", "/api/theme", { mode }),
   production: (p: string) => call<Production>("GET", `/api/projects/${p}/production`),
+  activity: (p: string, o: { before?: number; limit?: number; stage?: string; kind?: string; q?: string } = {}) =>
+    call<ActivityPage>("GET", `/api/projects/${p}/activity?${new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)]))}`),
+  connections: () => call<Connections>("GET", "/api/connections"),
+  log: (name: LogName, lines = 400) => call<LogTail>("GET", `/api/logs/${name}?lines=${lines}`),
+  revealLog: (name: LogName) => call<{ shown: boolean }>("POST", `/api/logs/${name}/reveal`),
   openView: (project: string | null, shot?: string | null, overview?: boolean) => call<View>("POST", "/api/view", { project, shot, overview }),
   createProject: (title: string, style?: string, frame?: string, options?: VideoOptions) => call<ProjectSummary>("POST", "/api/projects", { title, style, frame, options }),
   styles: () => call<StyleCard[]>("GET", "/api/styles"),

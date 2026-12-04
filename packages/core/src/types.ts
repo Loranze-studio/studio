@@ -493,6 +493,26 @@ export interface DashboardProject {
   updated: string;
   spent: number;
 }
+/** One of Connections' checks: off = not set up or not running (and that's fine), warn = works but needs a look. */
+export type CheckState = "ok" | "warn" | "error" | "off";
+export interface Check {
+  id: string;
+  name: string;
+  state: CheckState;
+  /** in a line, for a person */
+  summary: string;
+  /** label → value */
+  details: [string, string][];
+  /** what to do about it */
+  fix?: string;
+}
+/** GET /api/connections */
+export interface Connections { checked: string; checks: Check[] }
+/** The logs Mission Control can show (~/Loranze/logs). */
+export type LogName = "core" | "bridge" | "blender" | "ai";
+/** GET /api/logs/:name: its last lines (tokens and keys blanked). `cut`: there is more before them. */
+export interface LogTail { name: LogName; file: string; about: string; size: number; modified: string | null; lines: string[]; cut: boolean }
+
 /** Light or dark, for the studio and Blender; "system" follows the Mac. */
 export type ThemeMode = "light" | "dark" | "system";
 
@@ -525,6 +545,47 @@ export interface Work {
   error?: string;
   /** dollars, when the AI reports them */
   cost?: number;
+  /** what the AI used (AI turns only) */
+  usage?: AiUsage;
+  /** how long it ran, ms */
+  ms?: number;
+  /** the AI steps it took (a count; each one is a line in events.jsonl) */
+  steps?: number;
+}
+/**
+ * What one AI turn used, as Claude Code reports it (its final `result`): tokens in and out, the cached part of the
+ * input (read from the cache, or written to it), web searches, the turns inside it, its time with the model, and the
+ * money: what it would cost on the API (on a Claude subscription nothing is charged per turn; it counts against the
+ * plan's limits instead).
+ */
+export interface AiUsage {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  webSearches: number;
+  /** model turns inside the AI turn */
+  turns: number;
+  /** time spent waiting on the model, ms */
+  apiMs: number;
+  usd: number;
+  /** the same, per model ("claude-opus-4-…": a turn can use more than one) */
+  models: Record<string, { input: number; output: number; cacheRead: number; cacheWrite: number; usd: number }>;
+  /** BlenderMCP's / the web's tools it called, by name, and how often */
+  tools: Record<string, number>;
+}
+/** Totals: everything the AI used, the voice's characters, Blender's render time. */
+export interface Spent {
+  ai_usd: number;
+  ai: Omit<AiUsage, "models" | "tools"> & { aiTurns: number; ms: number };
+  /** the same per stage and per model */
+  byStage: Partial<Record<Stage, { usd: number; input: number; output: number; cacheRead: number; cacheWrite: number; aiTurns: number; ms: number }>>;
+  byModel: Record<string, { usd: number; input: number; output: number; cacheRead: number; cacheWrite: number }>;
+  tools: Record<string, number>;
+  /** ElevenLabs characters spoken, and lines recorded */
+  voice: { characters: number; lines: number };
+  /** renders finished, and Blender's time rendering, ms */
+  render: { runs: number; shots: number; ms: number };
 }
 /** production/state.json */
 export interface ProductionState {
@@ -532,7 +593,7 @@ export interface ProductionState {
   running: Work[];
   /** the last finished work, newest first */
   recent: Work[];
-  spent: { ai_usd: number };
+  spent: Spent;
 }
 /** One line of production/events.jsonl. */
 export interface ProductionEvent {
@@ -542,7 +603,16 @@ export interface ProductionEvent {
   stage?: Stage;
   work?: string;
   text: string;
+  /** end: how it ended, how long it took (ms), and what the AI used */
+  status?: WorkStatus;
+  ms?: number;
+  usage?: AiUsage;
+  /** step: the tool called */
+  tool?: string;
+  error?: string;
 }
+/** GET /api/projects/:p/activity: the full log, newest first, a page at a time. */
+export interface ActivityPage { events: ProductionEvent[]; total: number; more: boolean }
 /** GET /api/projects/:p/production: everything Mission Control shows, read from the project folder. */
 export interface Production extends ProductionState {
   stage: Stage;
@@ -563,7 +633,7 @@ export type AiTurnEvent = { type: "ai"; turn: string } & (
   | { phase: "start"; scope: string | null; message: string }
   | { phase: "step"; say: string; tool: string }
   | { phase: "text"; text: string }
-  | ({ phase: "done"; text: string; cost?: number; ms: number } & AiOutcome)
+  | ({ phase: "done"; text: string; cost?: number; ms: number; usage?: AiUsage } & AiOutcome)
   | ({ phase: "error"; message: string; limit?: boolean; stopped?: boolean } & Partial<AiOutcome>)
 );
 
@@ -580,7 +650,7 @@ type ChatPhases<Done> =
   | { phase: "start"; message: string }
   | { phase: "step"; say: string }
   | { phase: "text"; text: string }
-  | ({ phase: "done"; text: string; problem: string | null; ms?: number } & Done)
+  | ({ phase: "done"; text: string; problem: string | null; ms?: number; cost?: number; usage?: AiUsage } & Done)
   | { phase: "error"; message: string; limit?: boolean; stopped?: boolean };
 
 export type AnimatePhase = "making" | "made" | "animating" | "animated" | "queue" | "queue-done" | "error";
@@ -589,7 +659,7 @@ export type AnimatePhase = "making" | "made" | "animating" | "animated" | "queue
 export type ProjectEvent = { project: string } & (
   | { type: "stage"; stage?: Stage; stages: StageState[] }
   | { type: "story"; by: string; story: Story; stages: StageState[]; title?: string }
-  | ({ type: "story-ai" } & ChatPhases<{ updated: boolean; cost?: number }>)
+  | ({ type: "story-ai" } & ChatPhases<{ updated: boolean }>)
   | { type: "cast"; cast: CastState; stages: StageState[]; phase?: "building" | "built" | "error"; as?: string; message?: string }
   | ({ type: "cast-ai" } & ChatPhases<{ made: string[] }>)
   | { type: "sets"; sets: SetsState; stages: StageState[]; phase?: "building" | "built"; as?: string }

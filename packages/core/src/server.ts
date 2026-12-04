@@ -17,11 +17,14 @@ import { animateAll, animateShot, makeShot, makeShots, openShot, readAnimate, st
 import { buildSet, keepSetHere, librarySetThumb, readSets, selectSet, setThumb, showSelectedSet, useSet } from "./sets.ts";
 import { readRender, renderAll, stopRender } from "./render.ts";
 import { lineFile, readVoice, recordVoice, setVoice, stopRecording, voices } from "./voice.ts";
-import { dashboard, readProduction, recoverProduction } from "./production.ts";
+import { dashboard, readActivity, readProduction, recoverProduction } from "./production.ts";
+import { connections } from "./connections.ts";
+import { keepCoreLog, revealLog, tailLog } from "./logs.ts";
 import { lastView, setTheme, showOverview, slotDir, theme, aiStart, aiStop, cameraToView, closeAll, currentView, edit, follow, followAll, goToFrame, manifest, openView, placeWindow, play, preview, select, setObject, startHub, status, undo, windowUi } from "./shots.ts";
 
 const STUDIO = process.env.LORANZE_STUDIO_DIR || path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../apps/studio/dist");
 const TOKEN = process.env.LORANZE_TOKEN || randomBytes(24).toString("hex");
+keepCoreLog();   // what Loranze prints is kept in ~/Loranze/logs/core.log too (Mission Control › Connections › Logs)
 const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".json": "application/json", ".mp4": "video/mp4", ".woff2": "font/woff2", ".jpg": "image/jpeg", ".mp3": "audio/mpeg" };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -86,10 +89,14 @@ const routes: Route[] = [
   ["POST", /^\/api\/theme$/, (_m, b) => setTheme(b.mode)],
   ["POST", /^\/api\/view$/, (_m, b) => openAndShow(b)],
   ["GET", /^\/api\/styles$/, () => listStyles()],
+  ["GET", /^\/api\/connections$/, () => connections((server.address() as AddressInfo).port)],
+  ["GET", /^\/api\/logs\/([a-z]+)$/, ([name], q) => tailLog(name, Number(q.lines) || 400)],
+  ["POST", /^\/api\/logs\/([a-z]+)\/reveal$/, ([name]) => revealLog(name)],
   ["POST", /^\/api\/projects$/, (_m, b) => newVideo(b)],
   ["GET", /^\/api\/projects\/([a-z0-9-]+)$/, ([p]) => ({ ...readProject(p), stages: stageStatus(p) })],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/stage$/, async ([p], b) => { const r = await setStage(p, b.stage); if (b.stage === "characters") showSelected(p); if (b.stage === "world") await showSelectedSet(p).catch(() => {}); return r; }],
   ["GET", /^\/api\/projects\/([a-z0-9-]+)\/production$/, ([p]) => readProduction(p)],
+  ["GET", /^\/api\/projects\/([a-z0-9-]+)\/activity$/, ([p], q) => readActivity(p, { before: Number(q.before) || 0, limit: Number(q.limit) || 200, stage: q.stage || undefined, kind: q.kind || undefined, q: q.q || undefined })],
   ["GET", /^\/api\/projects\/([a-z0-9-]+)\/story$/, ([p]) => readStory(p)],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/story$/, ([p], b) => writeStory(p, b)],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/story\/undo$/, ([p]) => storyUndo(p)],
@@ -167,7 +174,8 @@ const server = createServer(async (req, res) => {
     if (url.pathname.startsWith("/api/")) {
       for (const [method, re, fn] of routes) {
         const m = re.exec(url.pathname);
-        if (m && req.method === method) return json(res, 200, await fn(m.slice(1), method === "POST" ? await body(req) : {}));
+        // a GET's query (?limit=…) comes in as its body
+        if (m && req.method === method) return json(res, 200, await fn(m.slice(1), method === "POST" ? await body(req) : Object.fromEntries(url.searchParams)));
       }
       return json(res, 404, { error: "no such API" });
     }

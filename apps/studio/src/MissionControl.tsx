@@ -9,7 +9,8 @@ import { api } from "./api.ts";
 import { onEvent } from "./events.ts";
 import { STAGE_NAMES } from "./StageBar.tsx";
 import { ThemeToggle } from "./theme.tsx";
-import { Slider } from "./motion.tsx";
+import { Slider, Swap } from "./motion.tsx";
+import { Activity, Connections, tokens, Usage } from "./MissionPages.tsx";
 import type { AnimateState, Production, RenderState, Stage, Story, ThemeMode, Work } from "@loranze/core/types";
 
 /** The production record of a project, read again whenever it (or a stage's files) changes. */
@@ -176,10 +177,14 @@ const HOW: Record<Stage, string> = {
 };
 
 /** The project's home page. */
+type McTab = "board" | "activity" | "usage" | "connections";
+const MC_TABS: [McTab, string][] = [["board", "Board"], ["activity", "Activity"], ["usage", "Usage"], ["connections", "Connections"]];
+
 export function Overview({ id, title, prod, frame, onStage }: { id: string; title: string; prod: Production | null; frame?: string; onStage: (s: Stage) => void }) {
   const [story, setStory] = useState<Story | null>(null);
   const [shots, setShots] = useState<AnimateState | null>(null);
   const [render, setRender] = useState<RenderState | null>(null);
+  const [tab, setTab] = useState<McTab>("board");
   useEffect(() => {
     let gone = false;
     const readShots = () => api.animate(id).then((a) => { if (!gone) setShots(a); }).catch(() => {});
@@ -231,13 +236,31 @@ export function Overview({ id, title, prod, frame, onStage }: { id: string; titl
             <span className="kicker">Status</span>
             {prod.running.length ? <strong className="ov-live"><span className="live-dot" />Working</strong> : <strong>{next ? "Idle" : "Ready"}</strong>}
           </div>
-          <div className="ov-stat" title="What Loranze AI has cost for this video so far">
+          <button className="ov-stat cursor-pointer text-left font-sans text-ink" onClick={() => setTab("usage")} title="What Loranze AI has used for this video so far (on the API, this is what it would cost)">
             <span className="kicker">AI spent</span>
             <strong>{money(prod.spent.ai_usd)}</strong>
-          </div>
+          </button>
+          <button className="ov-stat cursor-pointer text-left font-sans text-ink" onClick={() => setTab("usage")} title="Tokens sent to and written by the model, for this video">
+            <span className="kicker">Tokens</span>
+            <strong>{prod.spent.ai.aiTurns ? `${tokens(prod.spent.ai.input + prod.spent.ai.cacheRead + prod.spent.ai.cacheWrite)} ↑ ${tokens(prod.spent.ai.output)} ↓` : "—"}</strong>
+          </button>
         </div>
       </section>
 
+      <nav className="mt-6 mb-1 flex" aria-label="Mission Control">
+        <div className="inline-flex gap-0.5 rounded-full bg-panel-soft p-[3px]">
+          {MC_TABS.map(([t, label]) => (
+            <button key={t} aria-current={tab === t ? "page" : undefined} onClick={() => setTab(t)}
+              className={`relative isolate cursor-pointer rounded-full border-0 bg-transparent px-4 py-1.5 font-sans text-[13.5px] transition-colors duration-150 ${tab === t ? "font-semibold text-ink" : "text-ink-soft hover:text-ink"}`}>
+              {tab === t && <Slider group="mc-tab" className="absolute inset-0 -z-10 rounded-full bg-panel shadow-[0_1px_3px_rgba(20,60,110,.14)]" />}
+              {label}
+            </button>
+          ))}
+        </div>
+      </nav>
+      <Swap id={tab} className="mt-5">
+        {tab === "activity" ? <Activity id={id} /> : tab === "usage" ? <Usage prod={prod} shots={nShots} /> : tab === "connections" ? <Connections /> : (
+        <>
       <ol className="ov-rail" aria-label="Stages">
         {looks.map((s, i) => (
           <li key={s.stage} className={`ov-node ${s.state} ${s.stage === prod.stage ? "here" : ""}`}>
@@ -350,6 +373,9 @@ export function Overview({ id, title, prod, frame, onStage }: { id: string; titl
           </section>
         </aside>
       </div>
+        </>
+        )}
+      </Swap>
     </div>
   );
 }

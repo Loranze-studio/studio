@@ -77,11 +77,49 @@ function logAi(cwd: string, text: string) {
  * tools; it answers in words and a `loranze-cast` block of looks, which Loranze builds). Both resume the project's one session, so
  * what was decided in the story is remembered when the shots are built.
  */
+/**
+ * Claude Code's word on the plan's limits (the 5-hour and weekly windows), when its stream carries one: the latest
+ * is kept in ~/Loranze/.state/claude-limits.json for Connections. Only what the stream said; nothing is asked for.
+ */
+function keepLimits(j: unknown) {
+  try {
+    const dir = path.join(process.env.LORANZE_HOME || path.join(homedir(), "Loranze"), ".state");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, "claude-limits.json"), JSON.stringify({ at: new Date().toISOString(), said: j }, null, 2));
+  } catch { /* only a note */ }
+}
+
+/** What a turn used (the same shape as @loranze/core's AiUsage): from Claude Code's final `result`. */
+export interface Usage {
+  input: number; output: number; cacheRead: number; cacheWrite: number; webSearches: number; turns: number; apiMs: number; usd: number;
+  models: Record<string, { input: number; output: number; cacheRead: number; cacheWrite: number; usd: number }>;
+  tools: Record<string, number>;
+}
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+/** Claude Code's `result` line → Usage. `usage` is the main model's; `modelUsage` has every model it used. */
+export function usageOf(j: any, tools: Record<string, number>): Usage {
+  const u = j?.usage ?? {}, models: Usage["models"] = {};
+  for (const [name, m] of Object.entries<any>(j?.modelUsage ?? {})) {
+    models[name] = { input: num(m?.inputTokens), output: num(m?.outputTokens), cacheRead: num(m?.cacheReadInputTokens), cacheWrite: num(m?.cacheCreationInputTokens), usd: num(m?.costUSD) };
+  }
+  const all = Object.values(models);
+  const sum = (k: "input" | "output" | "cacheRead" | "cacheWrite") => all.reduce((a, m) => a + m[k], 0);
+  return {
+    // every model's tokens when Claude Code lists them (the main model's `usage` undercounts helpers), else `usage`
+    input: all.length ? sum("input") : num(u.input_tokens),
+    output: all.length ? sum("output") : num(u.output_tokens),
+    cacheRead: all.length ? sum("cacheRead") : num(u.cache_read_input_tokens),
+    cacheWrite: all.length ? sum("cacheWrite") : num(u.cache_creation_input_tokens),
+    webSearches: num(u.server_tool_use?.web_search_requests) || Object.values<any>(j?.modelUsage ?? {}).reduce((a, m) => a + num(m?.webSearchRequests), 0),
+    turns: num(j?.num_turns), apiMs: num(j?.duration_api_ms), usd: num(j?.total_cost_usd), models, tools: { ...tools },
+  };
+}
+
 /** What one turn tells as it goes. */
 export type TurnEvent =
   | { type: "step"; tool: string; input: unknown; say: string }
   | { type: "text"; text: string }
-  | { type: "done"; text: string; cost?: number; ms: number; turns?: number }
+  | { type: "done"; text: string; cost?: number; ms: number; turns?: number; usage?: Usage }
   | { type: "error"; message: string; limit?: boolean; stopped?: boolean };
 
 export interface TurnOptions {
@@ -122,6 +160,7 @@ export function runTurn({ cwd, prompt, blenderPort, onEvent, style, mode = "blen
   const child = spawn(claude, args, { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
   child.stdin.end(prompt);
   let buf = "", err = "", ended = false, said = "", stopped = false;
+  const tools: Record<string, number> = {};
   const end = (ev: TurnEvent) => { if (!ended) { ended = true; onEvent(ev); } };
   child.stdout.setEncoding("utf8");
   child.stdout.on("data", (d) => {
@@ -129,17 +168,19 @@ export function runTurn({ cwd, prompt, blenderPort, onEvent, style, mode = "blen
     for (let i = buf.indexOf("\n"); i >= 0; i = buf.indexOf("\n")) {
       const line = buf.slice(0, i); buf = buf.slice(i + 1);
       let j; try { j = JSON.parse(line); } catch { continue; }
+      if (typeof j.type === "string" && j.type.includes("rate_limit")) keepLimits(j);
       if (j.type === "assistant") {
         for (const b of j.message?.content ?? []) {
           if (b.type === "tool_use") {
             const tool = String(b.name).replace(/^mcp__blender__/, "");
+            tools[tool] = (tools[tool] ?? 0) + 1;
             onEvent({ type: "step", tool, input: b.input, say: (SAY[tool] ?? (() => tool))(b.input ?? {}) });
           } else if (b.type === "text" && b.text.trim()) { said = b.text; onEvent({ type: "text", text: b.text }); }
         }
       } else if (j.type === "result") {
         const text = String(j.result ?? "");
         if (j.is_error) end({ type: "error", message: text || "Claude Code stopped.", limit: /limit|quota|resets/i.test(text) });
-        else end({ type: "done", text, cost: j.total_cost_usd, ms: Date.now() - t0, turns: j.num_turns });
+        else end({ type: "done", text, cost: j.total_cost_usd, ms: Date.now() - t0, turns: j.num_turns, usage: usageOf(j, tools) });
       }
     }
   });

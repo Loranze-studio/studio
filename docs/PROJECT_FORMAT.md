@@ -31,8 +31,11 @@ My Video.loranze/
     timing.json           who speaks with which voice, and each line's recording: its words and their times
     music.mp3, sfx/
   production/          written by Loranze as the work happens (Mission Control reads it)
-    state.json        running work (kind, stage, progress, what it's doing now), the last finished work, AI money spent
-    events.jsonl      one line per thing that happened: work started, a step, work ended, stage changed, story changed
+    state.json        running work (kind, stage, progress, what it's doing now), the last finished work (with how
+                      long it ran and what the AI used), and `spent`: the AI's tokens in / out / cache, model turns,
+                      time and money (all, by stage, by model, by tool), the voice's characters, render time
+    events.jsonl      one line per thing that happened: work started, an AI step (with its tool), work ended (how it
+                      ended, how long, the AI's tokens and cost), stage changed, story changed
   memory/
     decisions.jsonl   one line per decision that must hold ("Pip is blue", "no on-screen text")
   agent/

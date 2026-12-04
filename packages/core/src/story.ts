@@ -415,7 +415,7 @@ function finishStory(p: string, ev: Extract<TurnEvent, { type: "done" | "error" 
     const block = parseStoryBlock(ev.text);
     if (block) { writeStory(p, block, { by: "ai" }); updated = true; }
   } catch (e) { problem = `Loranze couldn't use the AI's change to the board (${(e as Error).message}). Ask it to try again.`; }
-  broadcast({ type: "story-ai", project: p, phase: "done", text: withoutBlock(ev.text), updated, problem, ms: ev.ms, cost: ev.cost });
+  broadcast({ type: "story-ai", project: p, phase: "done", text: withoutBlock(ev.text), updated, problem, ms: ev.ms, cost: ev.cost, usage: ev.usage });
 }
 
 export function storyAiStop(p: string) {

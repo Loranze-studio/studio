@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { launch, type Bridge, type BlenderMode, type Geometry } from "@loranze/blender";
+import { keepBridgeLog } from "./logs.ts";
 import { runTurn, type Turn, type TurnEvent } from "@loranze/agent";
 import { home, projectPath, readJson, readProject, shotPath, writeJson } from "./projects.ts";
 import type { Manifest, ShotEvent, ShotStatus, Stage, StudioEvent, ThemeMode, View, WindowState } from "./types.ts";
@@ -26,6 +27,8 @@ interface Engine {
   /** while an AI turn works on a slot, Blender's window keeps that file: nothing may open another (BlenderMCP
    *  works on whatever file is open, so a switch would send the AI's work into the wrong shot) */
   hold: { key: string; why: string } | null;
+  /** when this Blender started (ms) */
+  since: number | null;
 }
 const engine: Engine = {
   bridge: null, current: null, busy: Promise.resolve(), watch: undefined, polling: false, seen: null,
@@ -34,6 +37,7 @@ const engine: Engine = {
   hub: null,        // { url }: Blender's window holds the studio, opened maximized; closing it quits Loranze
   view: null,       // what the studio has open: { project, shot } (shot null: a project with no shots yet)
   hold: null,
+  since: null,
 };
 
 /** Keep Blender's window on this slot until the returned function is called (an AI turn holds its shot). */
@@ -63,6 +67,8 @@ async function startBlender(file?: string): Promise<Bridge> {
     ...(engine.hub ? { maximized: true } : { geometry: engine.geometry ?? undefined }),
   });
   engine.bridge = bridge;
+  engine.since = Date.now();
+  keepBridgeLog(bridge.client, { port: bridge.port, pid: bridge.pid, mode: bridge.mode });
   engine.seen = null;
   if (engine.hub) {
     const hub = engine.hub;
@@ -188,6 +194,10 @@ const tell = (key: string, ev: ShotEvent) => {
   for (const send of everyone) send(all);
 };
 const tellAll = (ev: StudioEvent) => { for (const send of everyone) send(ev); };
+/** For Connections: the running Blender (its bridge, how it runs, since when), what's open, the panels listening. */
+export function engineInfo() {
+  return { bridge: engine.bridge, mode: engine.mode, hub: !!engine.hub, since: engine.since, current: engine.current, view: engine.view, held: heldBy(), listeners: everyone.size };
+}
 /** Tell every studio panel something about a project, not a shot (the story, the stage). */
 export const broadcast = (ev: StudioEvent) => tellAll(ev);
 
@@ -589,7 +599,7 @@ async function finish(turn: string, ev: Extract<TurnEvent, { type: "done" | "err
   });
   if (moved) tell(t.key, { type: "ai", phase: "error", turn, message: `Loranze AI opened another file (${path.basename(moved)}) instead of working in this one, so its turn was undone. Ask again.`, ...outcome });
   else if (ev.type === "error") tell(t.key, { type: "ai", phase: "error", turn, message: ev.message, limit: ev.limit, stopped: ev.stopped, ...outcome });
-  else tell(t.key, { type: "ai", phase: "done", turn, text: ev.text, cost: ev.cost, ms: ev.ms, ...outcome });
+  else tell(t.key, { type: "ai", phase: "done", turn, text: ev.text, cost: ev.cost, ms: ev.ms, usage: ev.usage, ...outcome });
 }
 
 export function aiStop(project: string, shot: string) {

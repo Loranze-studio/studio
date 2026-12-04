@@ -333,7 +333,7 @@ async function finishCast(p: string, ev: Extract<TurnEvent, { type: "done" | "er
   try { block = parseCastBlock(ev.text); } catch (e) { problem = `Loranze couldn't read the AI's looks (${(e as Error).message}). Ask it to try again.`; }
   const known = new Set(readStory(p).storyboard.cast.map((c) => c.id));
   const looks = (Array.isArray(block?.characters) ? block.characters : []).filter((c) => known.has(c?.id) && c.look);
-  broadcast({ type: "cast-ai", project: p, phase: "done", text: reply, made: looks.map((c) => c.id), problem, ms: ev.ms });
+  broadcast({ type: "cast-ai", project: p, phase: "done", text: reply, made: looks.map((c) => c.id), problem, ms: ev.ms, cost: ev.cost, usage: ev.usage });
   for (const c of looks) {   // one after another: each appears as it's built
     try {
       const r = setLook(p, c.id, c.look, { by: "ai" });

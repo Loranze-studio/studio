@@ -7,6 +7,7 @@ import { onEvent } from "./events.ts";
 import { STAGE_NAMES } from "./StageBar.tsx";
 import { ago, Brand } from "./MissionControl.tsx";
 import { NewVideo } from "./NewVideo.tsx";
+import { Connections } from "./MissionPages.tsx";
 import { ThemeToggle } from "./theme.tsx";
 import { AnimatePresence, Item, motion, Slider, SPRING, Stagger, Swap } from "./motion.tsx";
 import type { DashboardProject, ThemeMode } from "@loranze/core/types";
@@ -49,17 +50,14 @@ function Card({ p, onOpen }: { p: DashboardProject; onOpen: () => void }) {
 
 /**
  * A left-menu item. The open one is large and bold, its tick and words on the yellow highlighter (it slides from
- * item to item); the others are smaller, and a pale patch of the highlighter grows in under the pointer.
+ * item to item); the others are smaller, and the whole row lights softly under the pointer.
  */
 function SideItem({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button aria-current={on ? "page" : undefined} onClick={onClick}
-      className={`group relative isolate flex min-h-[58px] cursor-pointer items-center rounded-xl border-0 bg-transparent py-3.5 pr-4 pl-3 text-left font-sans leading-tight
-        transition-[color,font-size] duration-[240ms] ease-enter ${on ? "text-[22px] font-bold text-ink" : "text-[17px] font-medium text-ink-soft hover:text-ink"}`}>
-      <span className={`relative z-0 inline-flex items-center gap-2.5 ${on ? "text-on-mark" : ""}
-        before:absolute before:inset-[-.22em_-.4em_-.2em_-.38em] before:-z-20 before:origin-left before:content-[''] before:patch
-        before:scale-x-[.85] before:opacity-0 before:transition-[opacity,scale] before:duration-300 before:ease-enter
-        ${on ? "" : "group-hover:before:scale-x-100 group-hover:before:opacity-40 group-active:before:opacity-70"}`}>
+      className={`relative isolate flex w-full min-h-[58px] cursor-pointer items-center rounded-xl border-0 bg-transparent py-3.5 pr-4 pl-3 text-left font-sans leading-tight
+        transition-[color,font-size,background-color] duration-[240ms] ease-enter ${on ? "text-[22px] font-bold text-ink" : "text-[17px] font-medium text-ink-soft hover:bg-panel-soft hover:text-ink active:bg-line/60"}`}>
+      <span className={`relative z-0 inline-flex items-center gap-2.5 ${on ? "text-on-mark" : ""}`}>
         {on && <Slider group="side-nav" className="absolute inset-[-.22em_-.4em_-.2em_-.38em] -z-10 patch drop-shadow-[0_0_1.5px_rgba(246,240,59,.75)]" />}
         <span className="grid size-6 flex-none place-items-center" aria-hidden="true">
           <AnimatePresence initial={false}>
@@ -93,7 +91,7 @@ export function Home({ onOpen, theme }: { onOpen: (id: string, overview: boolean
   const words = q.trim().toLowerCase();
   const shown = (list ?? []).filter((p) => !words || p.title.toLowerCase().includes(words));
   const live = (list ?? []).filter((p) => p.running.length).length;
-  const [page, setPage] = useState<"new" | "projects">("new");
+  const [page, setPage] = useState<"new" | "projects" | "connections">("new");
 
   return (
     <div className="mx-auto grid min-h-full w-full max-w-[1400px] grid-cols-[270px_minmax(0,1fr)] gap-7 px-8 max-[900px]:grid-cols-1 max-[900px]:gap-0">
@@ -102,6 +100,7 @@ export function Home({ onOpen, theme }: { onOpen: (id: string, overview: boolean
         <nav className="mt-[18px] grid gap-1.5" aria-label="Home">
           <SideItem on={page === "new"} onClick={() => setPage("new")}>New video</SideItem>
           <SideItem on={page === "projects"} onClick={() => setPage("projects")}>Your projects</SideItem>
+          <SideItem on={page === "connections"} onClick={() => setPage("connections")}>Connections</SideItem>
         </nav>
         {live > 0 && <p className="m-0 flex items-center gap-2 px-3 text-xs text-ink-soft"><span className="live-dot" />{live === 1 ? "1 video working" : `${live} videos working`}</p>}
       </aside>
@@ -109,7 +108,7 @@ export function Home({ onOpen, theme }: { onOpen: (id: string, overview: boolean
       <div className="min-w-0 pt-6 pb-20 max-[900px]:pt-3 max-[900px]:pb-15">
         <div className="mb-[18px] flex h-10 justify-end"><ThemeToggle mode={theme} labelled /></div>
         <Swap id={page}>
-        {page === "new" ? <NewVideo onMade={(id) => onOpen(id, false)} /> : (
+        {page === "new" ? <NewVideo onMade={(id) => onOpen(id, false)} /> : page === "connections" ? <Connections /> : (
         <section id="projects" className="home-projects">
           <div className="home-head">
             <h2>Your projects</h2>
