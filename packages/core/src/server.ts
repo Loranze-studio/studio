@@ -9,7 +9,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createProject, importShot, listProjects, projectPath, readProject, shotPath } from "./projects.ts";
+import { createProject, importShot, listProjects, listStyles, projectPath, readProject, shotPath } from "./projects.ts";
 import { prepareBlenderMcp } from "@loranze/agent";
 import { draftStory, readStory, useTopic, setStage, stageStatus, storyAiStart, storyAiStop, storyUndo, writeStory } from "./story.ts";
 import { acceptNewer, answerPending, castAiStart, castAiStop, changeLook, libraryThumb, readCast, selectCharacter, showSelected, thumbFile, useFromLibrary } from "./characters.ts";
@@ -17,8 +17,8 @@ import { animateAll, animateShot, makeShot, makeShots, openShot, readAnimate, st
 import { buildSet, keepSetHere, librarySetThumb, readSets, selectSet, setThumb, showSelectedSet, useSet } from "./sets.ts";
 import { readRender, renderAll, stopRender } from "./render.ts";
 import { lineFile, readVoice, recordVoice, setVoice, stopRecording, voices } from "./voice.ts";
-import { readProduction, recoverProduction } from "./production.ts";
-import { lastView, slotDir, aiStart, aiStop, cameraToView, closeAll, currentView, edit, follow, followAll, goToFrame, manifest, openView, placeWindow, play, preview, select, setObject, startHub, status, undo, windowUi } from "./shots.ts";
+import { dashboard, readProduction, recoverProduction } from "./production.ts";
+import { lastView, setTheme, showOverview, slotDir, theme, aiStart, aiStop, cameraToView, closeAll, currentView, edit, follow, followAll, goToFrame, manifest, openView, placeWindow, play, preview, select, setObject, startHub, status, undo, windowUi } from "./shots.ts";
 
 const STUDIO = process.env.LORANZE_STUDIO_DIR || path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../apps/studio/dist");
 const TOKEN = process.env.LORANZE_TOKEN || randomBytes(24).toString("hex");
@@ -52,8 +52,8 @@ function file(res: ServerResponse, p: string, root: string, req: IncomingMessage
 const cookieToken = (req: IncomingMessage) => /(?:^|;\s*)loranze_token=([a-f0-9]+)/.exec(req.headers.cookie ?? "")?.[1];
 
 /** Open a project (or a shot of it); with no shot, Blender's window shows what the project's stage works on. */
-async function openAndShow(b: { project?: string | null; shot?: string | null }) {
-  const v = await openView(b);
+async function openAndShow(b: { project?: string | null; shot?: string | null; overview?: boolean }) {
+  const v = await openView({ project: b.project, shot: b.shot, overview: typeof b.overview === "boolean" ? b.overview : undefined });
   if (v.project && !b.shot) {
     const st = readProject(v.project).stage;
     if (st === "characters") showSelected(v.project);
@@ -62,13 +62,31 @@ async function openAndShow(b: { project?: string | null; shot?: string | null })
   return v;
 }
 
+/** A new project; the new-video form's idea, length, rules and sound become the story's brief. */
+function newVideo(b: Raw) {
+  const p = createProject(b);
+  const o = p.options;
+  if (o?.idea) {
+    const sound = [o.sound.voiceover && "a narrator", o.sound.music && `a music track${o.sound.musicMood ? ` (${o.sound.musicMood})` : ""}`, o.sound.sfx && "sound effects"].filter(Boolean);
+    const notes = [o.idea.length > 500 ? `The idea in full: ${o.idea}` : "", o.rules.length ? `Rules: ${o.rules.join("; ")}.` : "",
+      `Sound: ${sound.length ? sound.join(", ") : "none"}.`, `Made in ${o.dim.toUpperCase()}.`].filter(Boolean).join("\n");
+    writeStory(p.id, { brief: { topic: o.idea.slice(0, 500), seconds: o.length || null, notes: notes.slice(0, 1500) } });
+  }
+  return p;
+}
+
 /** [method, path, handler]: the path's captures (project, shot…) and the POST body; the answer is sent as JSON. */
 type Route = ["GET" | "POST", RegExp, (m: string[], b: Raw) => unknown];
 const routes: Route[] = [
   ["GET", /^\/api\/projects$/, () => listProjects()],
   ["GET", /^\/api\/view$/, () => currentView()],
+  ["GET", /^\/api\/dashboard$/, () => dashboard()],
+  ["POST", /^\/api\/overview$/, (_m, b) => showOverview(!!b.open)],
+  ["GET", /^\/api\/theme$/, () => ({ mode: theme() })],
+  ["POST", /^\/api\/theme$/, (_m, b) => setTheme(b.mode)],
   ["POST", /^\/api\/view$/, (_m, b) => openAndShow(b)],
-  ["POST", /^\/api\/projects$/, (_m, b) => createProject(b)],
+  ["GET", /^\/api\/styles$/, () => listStyles()],
+  ["POST", /^\/api\/projects$/, (_m, b) => newVideo(b)],
   ["GET", /^\/api\/projects\/([a-z0-9-]+)$/, ([p]) => ({ ...readProject(p), stages: stageStatus(p) })],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/stage$/, async ([p], b) => { const r = await setStage(p, b.stage); if (b.stage === "characters") showSelected(p); if (b.stage === "world") await showSelectedSet(p).catch(() => {}); return r; }],
   ["GET", /^\/api\/projects\/([a-z0-9-]+)\/production$/, ([p]) => readProduction(p)],

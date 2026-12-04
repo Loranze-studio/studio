@@ -9,7 +9,7 @@ import { randomBytes } from "node:crypto";
 import { launch, type Bridge, type BlenderMode, type Geometry } from "@loranze/blender";
 import { runTurn, type Turn, type TurnEvent } from "@loranze/agent";
 import { home, projectPath, readJson, readProject, shotPath, writeJson } from "./projects.ts";
-import type { Manifest, ShotEvent, ShotStatus, Stage, StudioEvent, View, WindowState } from "./types.ts";
+import type { Manifest, ShotEvent, ShotStatus, Stage, StudioEvent, ThemeMode, View, WindowState } from "./types.ts";
 
 interface Engine {
   bridge: Bridge | null;
@@ -53,6 +53,8 @@ function mayOpen(key: string | null) {
 
 /** The studio's three panels (left, right, bottom), each a part of the studio, in Blender's window. */
 const PANELS = { left: 280, right: 360, bottom: 230 };
+/** The app page (`frame`): the whole window, or the page bar's strip over Blender's top bar (this tall if unknown). */
+const FRAME_STRIP = 30;
 
 /** Start Blender (with this shot, or none), and in the hub put the studio inside its window. */
 async function startBlender(file?: string): Promise<Bridge> {
@@ -65,7 +67,9 @@ async function startBlender(file?: string): Promise<Bridge> {
   if (engine.hub) {
     const hub = engine.hub;
     const panels = Object.fromEntries(Object.entries(PANELS).map(([side, size]) => [side, { url: `${hub.url}&embed=${side}`, size }]));
-    await bridge.client.call("panels", { panels });
+    await bridge.client.call("panels", { panels: { ...panels, frame: frameSpec(hub.url) } });
+    const mode = theme();
+    if (mode !== "system") await bridge.client.call("theme", { mode }).catch(() => {});
   }
   watchWindow();
   return bridge;
@@ -187,10 +191,17 @@ const tellAll = (ev: StudioEvent) => { for (const send of everyone) send(ev); };
 /** Tell every studio panel something about a project, not a shot (the story, the stage). */
 export const broadcast = (ev: StudioEvent) => tellAll(ev);
 
-// ---------- the centre panel: a page over Blender's 3D view (the Story board), shown only when the stage needs it ----------
+// ---------- the app page (frame): the whole window, or the page bar above the 3D editor ----------
 
-/** The stages whose work isn't in the 3D view: the studio's centre page covers it. */
-const CENTRE_STAGES = new Set<Stage | null>(["story", "studio"]);
+/** The pages that don't work in the 3D view: the app page covers Blender's window for them. */
+const FULL_STAGES = new Set<Stage | null>(["story", "studio"]);
+/** The whole window: the projects (nothing open), a project's overview, or a stage that isn't 3D. */
+function frameFull(stage: Stage | null) {
+  const v = engine.view;
+  return !v?.project || !!v.overview || FULL_STAGES.has(stage);
+}
+const frameSpec = (url: string, stage: Stage | null = null) =>
+  ({ url: `${url}&embed=frame`, size: FRAME_STRIP, show: true, full: frameFull(engine.view?.project ? stage ?? readProject(engine.view.project).stage : null) });
 
 /** Save the shot open in Blender's window (before something else reads its file, like Render all). */
 export function saveOpenShot(): Promise<void> {
@@ -198,15 +209,41 @@ export function saveOpenShot(): Promise<void> {
     if (engine.bridge && engine.current && !engine.current.startsWith("@")) await engine.bridge.client.call("save");
   });
 }
-export function showCentre(stage: Stage | null): Promise<{ centre: boolean }> {
-  const on = CENTRE_STAGES.has(stage);
+/** Lay Blender's window out for what's open: the app page over all of it, or the 3D editor under the page bar. */
+export function showFrame(stage: Stage | null): Promise<{ full: boolean }> {
+  const full = frameFull(stage);
   const hub = engine.hub;
-  if (!hub || (!engine.bridge && !on)) return Promise.resolve({ centre: on });
+  if (!hub || !engine.bridge) return Promise.resolve({ full });
   return queued(async () => {
-    const bridge = engine.bridge ?? await startBlender();
-    await bridge.client.call("panels", { panels: { center: { url: `${hub.url}&embed=center`, size: 0, show: on } } });
-    return { centre: on };
+    await engine.bridge!.client.call("panels", { panels: { frame: frameSpec(hub.url, stage) } });
+    return { full };
   });
+}
+
+/** Show the open project's overview (Mission Control), or go back to its stage. */
+export async function showOverview(on: boolean): Promise<View> {
+  const v = engine.view;
+  if (!v?.project) return currentView();
+  engine.view = { ...v, overview: on };
+  keepView(engine.view);
+  tellAll({ type: "open", ...engine.view });
+  await showFrame(readProject(v.project).stage).catch(() => {});
+  return engine.view;
+}
+
+// ---------- light or dark (the studio and Blender together) ----------
+
+const themeFile = () => path.join(home(), ".state", "theme.json");
+export function theme(): ThemeMode {
+  const m = readJson<{ mode?: string }>(themeFile(), {}).mode;
+  return m === "light" || m === "dark" ? m : "system";
+}
+export async function setTheme(mode: unknown): Promise<{ mode: ThemeMode }> {
+  const m: ThemeMode = mode === "light" || mode === "dark" ? mode : "system";
+  try { mkdirSync(path.dirname(themeFile()), { recursive: true }); writeJson(themeFile(), { mode: m }); } catch { /* only a preference */ }
+  tellAll({ type: "theme", mode: m });
+  if (engine.bridge && engine.hub) await engine.bridge.client.call("theme", { mode: m === "system" ? null : m }).catch(() => {});
+  return { mode: m };
 }
 
 /** Blender lets go of a slot's file (saved first), so it can be moved or swapped; it opens again when next used. */
@@ -264,28 +301,31 @@ export function lastView(): View | null {
   const v = readJson<Partial<View>>(viewFile());
   if (!v?.project) return null;
   try { readProject(v.project); } catch { return null; }   // deleted since
-  return { project: v.project, shot: typeof v.shot === "string" ? v.shot : null };
+  return { project: v.project, shot: typeof v.shot === "string" ? v.shot : null, overview: !!v.overview };
 }
 function keepView(v: View) {
   try { mkdirSync(path.dirname(viewFile()), { recursive: true }); writeJson(viewFile(), { ...v, at: new Date().toISOString() }); } catch { /* only a convenience */ }
 }
 
 /** Open a project (its first shot, or `shot`) in Blender, and tell every panel. `project` null: back to the list. */
-export async function openView({ project = null, shot = null }: { project?: string | null; shot?: string | null } = {}): Promise<View> {
+export async function openView({ project = null, shot = null, overview }: { project?: string | null; shot?: string | null; overview?: boolean } = {}): Promise<View> {
   if (!project) {
     engine.view = null;
     keepView({ project: null, shot: null });
     tellAll({ type: "open", project: null, shot: null });
-    await showCentre(null).catch(() => {});
+    await showFrame(null).catch(() => {});
     return currentView();
   }
+  // a project opened from the projects (or another project) starts on its overview; inside it, where it was
+  const same = engine.view?.project === project;
+  const over = typeof overview === "boolean" ? overview : same ? !!engine.view?.overview : true;
   const p = readProject(project);
   // no shot asked for: the one Loranze AI is working on in this project, else the first
   const held = engine.hold?.key.startsWith(`${project}/`) ? engine.hold.key.slice(project.length + 1) : null;
   const s = shot ?? held ?? p.shots[0]?.id ?? null;
   if (s) await use(project, s, () => writeManifest(project, s));
-  await showCentre(p.stage).catch(() => {});
-  engine.view = { project, shot: s };
+  engine.view = { project, shot: s, overview: over };
+  await showFrame(p.stage).catch(() => {});
   keepView(engine.view);
   tellAll({ type: "open", project, shot: s });
   return engine.view;

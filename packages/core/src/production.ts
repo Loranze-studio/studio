@@ -5,12 +5,12 @@
 //   production/state.json    what's running now (with its progress), the last finished work, money spent
 //   production/events.jsonl  one line per thing that happened, oldest first
 // Observability must never break production: every write here swallows its own errors.
-import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readSync, statSync } from "node:fs";
 import path from "node:path";
 import { listProjects, projectPath, readJson, readProject, writeJson } from "./projects.ts";
-import { currentView, followAll, heldBy } from "./shots.ts";
+import { broadcast, currentView, followAll, heldBy } from "./shots.ts";
 import { stageStatus } from "./story.ts";
-import type { Production, ProductionEvent, ProductionState, Stage, StudioEvent, Work, WorkKind, WorkStatus } from "./types.ts";
+import type { DashboardProject, Production, ProductionEvent, ProductionState, Stage, StudioEvent, Work, WorkKind, WorkStatus } from "./types.ts";
 
 const RECENT = 30;      // finished work kept in state.json
 const EVENTS = 80;      // events returned to the board
@@ -18,16 +18,20 @@ const dirOf = (p: string) => path.join(projectPath(p), "production");
 const stateFile = (p: string) => path.join(dirOf(p), "state.json");
 const eventsFile = (p: string) => path.join(dirOf(p), "events.jsonl");
 const now = () => new Date().toISOString();
+const mtime = (f: string) => { try { return statSync(f).mtimeMs; } catch { return 0; } };
 const empty = (): ProductionState => ({ updated: now(), running: [], recent: [], spent: { ai_usd: 0 } });
 
 export function readState(p: string): ProductionState {
   const s = readJson<Partial<ProductionState>>(stateFile(p), {});
   return { ...empty(), ...s, running: s.running ?? [], recent: s.recent ?? [], spent: { ai_usd: s.spent?.ai_usd ?? 0 } };
 }
+let touched = false;   // record() wrote something: the panels are told once it's done
 function save(p: string, s: ProductionState) {
+  touched = true;
   try { s.updated = now(); writeJson(stateFile(p), s); } catch { /* never breaks the work */ }
 }
 function log(p: string, e: Omit<ProductionEvent, "t">) {
+  touched = true;
   try {
     mkdirSync(dirOf(p), { recursive: true });
     appendFileSync(eventsFile(p), JSON.stringify({ t: now(), ...e }) + "\n");
@@ -54,6 +58,28 @@ export function readEvents(p: string, n = EVENTS): ProductionEvent[] {
 export function readProduction(p: string): Production {
   const s = readState(p);
   return { ...s, stage: readProject(p).stage, stages: stageStatus(p), events: readEvents(p), blender: { open: currentView(), held: heldBy() } };
+}
+
+/** Every project, for the home page: its stages, what runs in it, a picture, when it last changed. Newest first. */
+export function dashboard(): DashboardProject[] {
+  const out: DashboardProject[] = [];
+  for (const sum of listProjects()) {
+    try {
+      const p = readProject(sum.id), s = readState(sum.id);
+      // its picture: the preview of the shot worked on last
+      const pic = p.shots.filter((x) => x.hasPreview).map((x) => ({ x, t: mtime(path.join(projectPath(sum.id), "shots", x.id, "previews", "frame.png")) })).sort((a, b) => b.t - a.t)[0]?.x;
+      const shots = p.storyboard?.scenes?.reduce((n, sc) => n + sc.shots.length, 0) || p.shots.length;
+      out.push({
+        id: sum.id, title: p.title, style: p.style, frame: p.frame, stage: p.stage, stages: stageStatus(sum.id), shots,
+        running: s.running.map((w) => ({ label: w.label, stage: w.stage })),
+        last: s.recent[0] ? { label: s.recent[0].label, status: s.recent[0].status } : null,
+        poster: pic ? `/files/${sum.id}/${pic.id}/previews/frame.png` : null,
+        updated: s.running.length || s.recent.length ? s.updated : p.created,
+        spent: s.spent.ai_usd,
+      });
+    } catch { /* a broken project: not listed */ }
+  }
+  return out.sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
 }
 
 // ---------- work: begun, moved on, ended ----------
@@ -177,4 +203,10 @@ export function record(ev: StudioEvent) {
   }
 }
 
-followAll((ev) => { try { record(ev); } catch { /* never breaks the work */ } });
+followAll((ev) => {
+  if (ev.type === "production") return;
+  touched = false;
+  try { record(ev); } catch { /* never breaks the work */ }
+  // after the event itself has reached every panel
+  if (touched && "project" in ev && ev.project) { const project = ev.project; queueMicrotask(() => broadcast({ type: "production", project })); }
+});

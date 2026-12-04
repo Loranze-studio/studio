@@ -6,7 +6,7 @@ library its characters and sets can come from, are in [PIPELINE.md](PIPELINE.md)
 
 ```
 My Video.loranze/
-  loranze.json        format version, id, title, style, frame (9:16 | 16:9 | 1:1), fps, stage, uses, created
+  loranze.json        format version, id, title, style, frame (9:16 | 16:9 | 1:1), fps, stage, uses, created, options
   story/
     brief.json        the wizard's step, topic ideas, topic, audience, the catch, length, hook options, the chosen hook
     brief.md          the same, readable (written by Loranze)
@@ -52,6 +52,11 @@ My Video.loranze/
 ```
 - `stage`: `story` | `characters` | `world` | `animate` | `studio`, where the project is (any stage can be opened).
 - `uses`: library items the project links (`from: "library"`) or has copied in (`from: "project"`).
+- `options` (optional): what the new-video form asked for: `idea`, `dim` (`2d` | `3d`), `length` (seconds, 0 = let
+  Loranze judge), `sound` (`voiceover`, `music`, `musicMood`, `sfx`) and `rules`. The idea, length and rules also
+  start the story's brief. Music and sound effects are recorded here; nothing makes them yet.
+- A style is `styles/<id>/`; its `style.json` (`name`, `about`, `dims`, `frame`, `colours`) is what the new-video form
+  shows. A style without one isn't offered.
 - **Format 1** projects have no `stage` or `uses`: they open on `animate` if they have shots (else `story`), and
   everything in them is their own.
 

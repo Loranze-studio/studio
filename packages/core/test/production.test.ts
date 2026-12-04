@@ -69,6 +69,41 @@ describe("the production record", () => {
     assert.equal(readState(p).recent[0].status, "done");
   });
 
+  it("tells the panels when the record changed, and only then", async () => {
+    const { id: p } = createProject({ title: "Told" });
+    const heard: StudioEvent[] = [];
+    const stop = core.followAll((ev) => heard.push(ev));
+    core.broadcast({ type: "voice-record", project: p, phase: "start", total: 2 });
+    await Promise.resolve();
+    core.broadcast({ type: "voice", project: p, voice: null });   // not production work: nothing written
+    await Promise.resolve();
+    stop();
+    assert.deepEqual(heard.map((e) => e.type), ["voice-record", "production", "voice"]);
+    assert.equal((heard[1] as { project: string }).project, p);
+  });
+
+  it("lists every project for the home page, with what runs in it", () => {
+    const { id: p } = createProject({ title: "Home card" });
+    send({ type: "story-ai", project: p, phase: "start", message: "draft it" });
+    const card = core.dashboard().find((x) => x.id === p)!;
+    assert.equal(card.title, "Home card");
+    assert.deepEqual(card.running, [{ label: "Loranze AI on the story", stage: "story" }]);
+    assert.equal(card.stages.length, 5);
+    assert.equal(core.dashboard()[0].id, p);   // the one that changed last comes first
+    send({ type: "story-ai", project: p, phase: "error", message: "stopped", stopped: true });
+  });
+
+  it("keeps light or dark for every panel, and after a restart", async () => {
+    const heard: StudioEvent[] = [];
+    const stop = core.followAll((ev) => heard.push(ev));
+    assert.equal(core.theme(), "system");
+    assert.deepEqual(await core.setTheme("dark"), { mode: "dark" });
+    assert.equal(core.theme(), "dark");
+    assert.deepEqual(await core.setTheme("nonsense"), { mode: "system" });
+    stop();
+    assert.deepEqual(heard, [{ type: "theme", mode: "dark" }, { type: "theme", mode: "system" }]);
+  });
+
   it("marks what was running as interrupted when Loranze starts again", () => {
     const { id: p } = createProject({ title: "Crash" });
     send({ type: "story-ai", project: p, phase: "start", message: "draft it" });
@@ -100,13 +135,14 @@ describe("Blender's window during an AI turn", { skip: !blender && "no Blender i
     await assert.rejects(core.openView({ project: p, shot: b }), /working on shot a\. Wait for it/);
     await assert.rejects(core.release(p, a), /working on shot a/);
     assert.throws(() => core.holdBlender(p, b, "another turn"), /working on shot a/);
-    assert.deepEqual(await core.openView({ project: p }), { project: p, shot: a });   // no shot asked for: the one being worked on
+    assert.deepEqual(await core.openView({ project: p }), { project: p, shot: a, overview: true });   // no shot asked for: the one being worked on; a project opens on its overview
     assert.equal(core.status(p, a).open, true);
 
     unhold();
     assert.equal(core.heldBy(), null);
-    assert.deepEqual(await core.openView({ project: p, shot: b }), { project: p, shot: b });
+    assert.deepEqual(await core.showOverview(false), { project: p, shot: a, overview: false });
+    assert.deepEqual(await core.openView({ project: p, shot: b }), { project: p, shot: b, overview: false });   // inside the project: stays on the stage
     assert.equal(core.status(p, b).open, true);
-    assert.deepEqual(core.lastView(), { project: p, shot: b });
+    assert.deepEqual(core.lastView(), { project: p, shot: b, overview: false });
   });
 });

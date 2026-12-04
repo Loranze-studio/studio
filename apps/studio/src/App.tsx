@@ -1,15 +1,21 @@
-// The studio. Inside Blender's window (the hub) it is three panels around Blender's 3D view, each its own page:
-// ?embed=left (projects, the stages, shots, what's in the shot), ?embed=right (the inspector and Loranze AI) and
-// ?embed=bottom (the timeline); plus ?embed=center, a page over the 3D view itself in the stages that don't work in
-// 3D (Story: the board). In a browser (LORANZE_HUB=0) the same parts sit on one page. They agree through the
-// Loranze service: it holds what is open, and streams what happens (in Blender, and in the other panels).
+// The studio. Inside Blender's window (the hub) Loranze is an app, each part its own page:
+// ?embed=frame, the app page: the page bar on top, and under it the whole window for the pages that aren't 3D (your
+// projects, a project's overview, Story, Studio); on the 3D pages (Characters, World, Animate) it is only the bar,
+// over Blender's top bar, and the editor sits under it: ?embed=left (the stage's list, what's in the shot),
+// ?embed=right (the inspector and Loranze AI) and ?embed=bottom (the timeline) around Blender's 3D view.
+// In a browser (LORANZE_HUB=0) the same parts sit on one page. They agree through the Loranze service: it holds what
+// is open (and which page), and streams what happens (in Blender, and in the other panels).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api.ts";
 import { onEvent } from "./events.ts";
 import { AiPanel } from "./AiPanel.tsx";
 import { Inspector } from "./Inspector.tsx";
 import { Timeline } from "./Timeline.tsx";
-import { StageBar, StageNeeds } from "./StageBar.tsx";
+import { StageNeeds } from "./StageBar.tsx";
+import { Overview, PageBar, useProduction } from "./MissionControl.tsx";
+import { Home } from "./Home.tsx";
+import { Swap } from "./motion.tsx";
+import { useTheme } from "./theme.tsx";
 import { StoryBoard, useStory } from "./StoryBoard.tsx";
 import { StoryChat } from "./StoryChat.tsx";
 import { CastList, CastPanel } from "./CastBoard.tsx";
@@ -18,7 +24,7 @@ import { ShotHead, ShotsList } from "./AnimateBoard.tsx";
 import { StudioBoard } from "./StudioBoard.tsx";
 import { ROLES, fold, shape } from "./structure.ts";
 import type { CollectionTree, Manifest, ManifestObject, Project, Stage, StageState, Story, StoryStep, View } from "@loranze/core/types";
-const PART = new URLSearchParams(location.search).get("embed");   // "left" | "right" | "bottom" | "center" | null (browser)
+const PART = new URLSearchParams(location.search).get("embed");   // "frame" | "left" | "right" | "bottom" | null (browser)
 
 const message = (e: unknown) => (e as Error).message;
 
@@ -34,7 +40,9 @@ function useStudio() {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [rendered, setRendered] = useState<string | null>(null);
-  const id = view?.project ?? null, shot = view?.shot ?? null;
+  const theme = useTheme();
+  const id = view?.project ?? null, shot = view?.shot ?? null, overview = !!view?.overview;
+  const prod = useProduction(id);
 
   const doing = async <T,>(what: string | null, fn: () => Promise<T>): Promise<T | undefined> => {
     setBusy(what); setErr(null);
@@ -75,7 +83,7 @@ function useStudio() {
   useEffect(() => {
     return onEvent((ev) => {
       const h = here.current;
-      if (ev.type === "open") { setView({ project: ev.project, shot: ev.shot }); return; }
+      if (ev.type === "open") { setView({ project: ev.project, shot: ev.shot, overview: ev.overview }); return; }
       // the project's stage, and what each stage needs (the story changed, or another panel moved on)
       if ((ev.type === "stage" || ev.type === "story") && ev.project === h.id) {
         const stage = ev.type === "stage" ? ev.stage : undefined, title = ev.type === "story" ? ev.title : undefined;
@@ -90,11 +98,19 @@ function useStudio() {
     });
   }, []);
 
+  /** Go to a stage's page (from the overview too). */
   const onStage = (stage: Stage) => doing(null, async () => {
-    const r = await api.stage(id!, stage);
-    setProject((p) => p && { ...p, stage: r.stage, stages: r.stages });
+    if (stage !== project?.stage) {
+      const r = await api.stage(id!, stage);
+      setProject((p) => p && { ...p, stage: r.stage, stages: r.stages });
+    }
+    // always: the core decides whether the app page covers the 3D view, and this page's idea of "on the overview"
+    // can be behind it (the overview opened from another panel, or the API)
+    setView(await api.overview(false));
   });
-  const open = (project: string | null, s: string | null = null) => doing(project ? "Opening it in Blender…" : null, () => api.openView(project, s).then(setView));
+  const onOverview = () => doing(null, async () => { setView(await api.overview(true)); });
+  const open = (project: string | null, s: string | null = null, over?: boolean) =>
+    doing(project ? "Opening it in Blender…" : null, () => api.openView(project, s, over).then(setView));
   /** Pick something here: Blender selects it too (and so does every other panel). */
   const pick = (oid: string | null, focus = false) => {
     setSelected(oid);
@@ -145,7 +161,7 @@ function useStudio() {
   const names = useMemo<Record<string, string>>(() => Object.fromEntries((m?.objects ?? []).map((o) => [o.id, o.name])), [m]);
   const entry = m?.objects.find((o) => o.id === selected) ?? null;
   return {
-    view, id, shot, project, reloadProject, m, frame, playing, selected, undoCount, busy, err, setErr, rendered, setRendered,
+    view, id, shot, overview, project, reloadProject, prod, theme, onOverview, m, frame, playing, selected, undoCount, busy, err, setErr, rendered, setRendered,
     names, entry, doing, open, pick, onStage, onSet, onUndo, onEdit, onSeek, togglePlay, onRender, onCameraToView,
   };
 }
@@ -162,34 +178,6 @@ function Status({ st }: { st: Studio }) {
 }
 
 // ---------- left: projects, then the project's shots and what's in the shot ----------
-
-function Projects({ onOpen }: { onOpen: (id: string) => void }) {
-  const [list, setList] = useState<Awaited<ReturnType<typeof api.projects>> | null>(null);
-  const [title, setTitle] = useState("");
-  const [err, setErr] = useState<string | null>(null);
-  useEffect(() => { api.projects().then(setList).catch((e) => setErr(e.message)); }, []);
-  const create = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try { const p = await api.createProject(title.trim(), "toon-shorts"); onOpen(p.id); } catch (x) { setErr(message(x)); }
-  };
-  return (
-    <div className="part-body">
-      <h2 className="brand">Loranze</h2>
-      <h3>Your projects</h3>
-      <ul className="cards">
-        {list?.map((p) => (
-          <li key={p.id}><button className="card" onClick={() => onOpen(p.id)}><strong>{p.title}</strong><span className="muted small">{p.style} · {p.frame}</span></button></li>
-        ))}
-      </ul>
-      {list && !list.length && <p className="muted">No projects yet.</p>}
-      <form className="add" onSubmit={create}>
-        <input placeholder="Title (optional: the topic names it)" value={title} onChange={(e) => setTitle(e.target.value)} />
-        <button className="btn">New video</button>
-      </form>
-      {err && <p className="danger">{err}</p>}
-    </div>
-  );
-}
 
 /** What's in the shot: by role (characters with their parts inside, the set, props…), or as Blender's layers. */
 function Outline({ st }: { st: Studio }) {
@@ -283,7 +271,7 @@ function Outline({ st }: { st: Studio }) {
 function Left({ st }: { st: Studio }) {
   const [from, setFrom] = useState("");
   const id = st.id;
-  if (!id) return <><Status st={st} /><Projects onOpen={(p) => st.open(p)} /></>;
+  if (!id) return null;   // the projects are the app page's
   const stage = st.project?.stage ?? "story";
   const addShot = (e: React.FormEvent) => {
     e.preventDefault();
@@ -291,11 +279,6 @@ function Left({ st }: { st: Studio }) {
   };
   return (
     <>
-      <header className="bar">
-        <button className="btn ghost" onClick={() => st.open(null)} title="Your projects">←</button>
-        <strong className="title">{st.project?.title ?? st.id}</strong>
-      </header>
-      <StageBar stage={stage} stages={st.project?.stages} onPick={st.onStage} busy={!!st.busy} />
       <Status st={st} />
       {st.project?.stage === "story" ? <Scenes id={id} /> : st.project?.stage === "characters" ? <CastList id={id} /> : st.project?.stage === "world" ? (
         <div className="part-body"><SetsList id={id} openShot={st.shot} />{isSet(st.shot) && <><h3>In this set</h3><Outline st={st} /></>}</div>
@@ -429,29 +412,59 @@ function Bottom({ st }: { st: Studio }) {
   );
 }
 
-// ---------- centre: over the 3D view, in the stages that don't work in 3D ----------
+// ---------- the app page: the page bar, and the pages that don't need the 3D view ----------
 
-function Centre({ st }: { st: Studio }) {
-  if (st.id && st.project?.stage === "story") return <StoryBoard id={st.id} title={st.project.title} />;
-  if (st.id && st.project?.stage === "studio") return <StudioBoard id={st.id} title={st.project.title} />;
-  return <div className="viewer empty" />;
+/** The pages that cover Blender's window (the core lays the window out the same way: shots.ts frameFull). */
+const isFull = (st: Studio) => !st.id || st.overview || st.project?.stage === "story" || st.project?.stage === "studio";
+
+/** Story as a page: the scenes, the board, and the conversation with Loranze AI. */
+function StoryPage({ st }: { st: Studio }) {
+  return (
+    <div className="story-page">
+      <div className="sp-col left"><Scenes id={st.id!} /></div>
+      <div className="sp-col mid"><StoryBoard id={st.id!} title={st.project?.title ?? st.id!} /></div>
+      <div className="sp-col right"><StoryChat project={st.id!} /></div>
+    </div>
+  );
+}
+
+function Frame({ st }: { st: Studio }) {
+  const id = st.id, stage = st.project?.stage;
+  const threeD = !!id && !isFull(st);
+  // home: its own two columns, the logo in the left one, no page bar
+  if (!id) return <div className="frame"><main className="frame-body"><Swap id="home" className="swap"><Home onOpen={(p, over) => st.open(p, null, over)} theme={st.theme} /></Swap></main></div>;
+  const body = st.overview ? <Overview id={id} title={st.project?.title ?? id} prod={st.prod} frame={st.project?.frame} onStage={st.onStage} />
+      : stage === "story" ? <StoryPage st={st} />
+        : stage === "studio" ? <StudioBoard id={id} title={st.project?.title ?? id} /> : null;
+  return (
+    <div className={`frame ${threeD ? "strip" : ""}`}>
+      <PageBar title={id ? st.project?.title ?? id : undefined} stage={stage} overview={st.overview} prod={st.prod} theme={st.theme}
+        onHome={id ? () => st.open(null) : undefined} onOverview={st.onOverview} onStage={st.onStage} busy={!!st.busy}
+        onFullBlender={threeD && st.shot ? () => api.window(id!, st.shot!, { simple: false }).catch((e) => st.setErr(e.message)) : undefined} />
+      {body && <main className="frame-body"><Swap id={st.overview ? "overview" : stage ?? ""} className="swap">{body}</Swap></main>}
+    </div>
+  );
 }
 
 export function App() {
   const st = useStudio();
+  if (PART === "frame") return <Frame st={st} />;
   if (PART === "left") return <div className="part left"><Left st={st} /></div>;
   if (PART === "right") return <div className="part right"><Right st={st} /></div>;
   if (PART === "bottom") return <div className="part bottom"><Bottom st={st} /></div>;
-  if (PART === "center") return <div className="part center"><Centre st={st} /></div>;
-  // in a browser: the three parts on one page; the 3D view is Blender's own window
+  // in a browser: the app page, and under its bar the editor's three parts (the 3D view is Blender's own window)
+  if (isFull(st)) return <Frame st={st} />;
   return (
-    <div className="whole">
-      <div className="part left"><Left st={st} /></div>
-      <div className="centre">
-        {st.project?.stage === "story" || st.project?.stage === "studio" ? <Centre st={st} /> : <div className="viewer empty">The 3D view is Blender's own window.</div>}
-        <div className="part bottom"><Bottom st={st} /></div>
+    <div className="whole-app">
+      <Frame st={st} />
+      <div className="whole">
+        <div className="part left"><Left st={st} /></div>
+        <div className="centre">
+          <div className="viewer empty">The 3D view is Blender's own window.</div>
+          <div className="part bottom"><Bottom st={st} /></div>
+        </div>
+        <div className="part right"><Right st={st} /></div>
       </div>
-      <div className="part right"><Right st={st} /></div>
     </div>
   );
 }

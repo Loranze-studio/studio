@@ -28,6 +28,37 @@ export interface ProjectMeta {
   stage: Stage;
   uses: Use[];
   created: string;
+  /** What the new-video form asked for (the idea, 2D or 3D, length, sound, rules). */
+  options?: VideoOptions;
+}
+
+/** 2D (drawn: Grease Pencil) or 3D (a lit 3D world filmed with cameras). */
+export type Dim = "2d" | "3d";
+/** styles/<id>/style.json, as the new-video form shows it. */
+export interface StyleCard {
+  id: string;
+  name: string;
+  about: string;
+  dims: Dim[];
+  /** the frame it's made for: 9:16, 16:9 or 1:1 */
+  frame: string;
+  /** a few of its colours, for the swatch */
+  colours: string[];
+}
+/** A new video's sound: a narrator, a music track, sound effects. */
+export interface VideoSound {
+  voiceover: boolean;
+  music: boolean;
+  musicMood?: string;
+  sfx: boolean;
+}
+export interface VideoOptions {
+  idea: string;
+  dim: Dim;
+  /** seconds; 0 lets the AI judge it from the idea */
+  length: number;
+  sound: VideoSound;
+  rules: string[];
 }
 
 /** shots/<id>/shot.json */
@@ -444,7 +475,26 @@ export interface WindowState {
 export interface View {
   project: string | null;
   shot: string | null;
+  /** The project's overview (Mission Control) is the page shown, not its stage. */
+  overview?: boolean;
 }
+/** A project on the home page. */
+export interface DashboardProject {
+  id: string;
+  title: string;
+  style: string;
+  frame: string;
+  stage: Stage;
+  stages: StageState[];
+  shots: number;
+  running: { label: string; stage: Stage }[];
+  last: { label: string; status: WorkStatus } | null;
+  poster: string | null;
+  updated: string;
+  spent: number;
+}
+/** Light or dark, for the studio and Blender; "system" follows the Mac. */
+export type ThemeMode = "light" | "dark" | "system";
 
 export interface ShotStatus {
   open: boolean;
@@ -548,10 +598,12 @@ export type ProjectEvent = { project: string } & (
   | { type: "voice"; voice: VoiceState | null }
   | { type: "voice-record"; phase: "start" | "line" | "done" | "error"; total: number; done?: number; line?: string;
       characters?: number; timed?: number; stopped?: boolean; message?: string }
+  | { type: "production" }   // production/ changed: Mission Control reads it again
 );
 
 /** Every event the studio hears on /api/events: a shot's (with its project and shot), a project's, or what's open. */
 export type StudioEvent =
   | (ShotEvent & { project: string; shot: string })
   | ProjectEvent
-  | { type: "open"; project: string | null; shot: string | null };
+  | { type: "open"; project: string | null; shot: string | null; overview?: boolean }
+  | { type: "theme"; mode: ThemeMode };

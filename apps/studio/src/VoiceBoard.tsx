@@ -21,7 +21,7 @@ function useVoice(id: string) {
     load();
     api.voices().then((r) => setVoices(r.voices)).catch((e) => setErr(e.message));
     return onEvent((ev) => {
-      if (ev.project !== id) return;
+      if (!("project" in ev) || ev.project !== id) return;
       if (ev.type === "voice" && ev.voice) setState(ev.voice);
       else if (ev.type === "story") load();   // the script changed: lines may need recording again
       else if (ev.type === "voice-record") {

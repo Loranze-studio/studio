@@ -25,9 +25,9 @@ skin and clothes in **Characters**, walls, floors and props in **World**.
 | 5 | **Studio** | Every shot in order, a play-through, the Render button | Voice, music and sound; fixes notes; renders at the quality chosen | `audio/`, `renders/final.mp4` |
 
 ### Rules for every stage
-- **Guided, never locked.** The stage bar (top of the left panel) shows where the project is, ticks the stages that
-  are ready, and says what the others still need ("Needs: pip, narrator"). The AI suggests the next stage when one is
-  done, but the user can open any stage at any time.
+- **Guided, never locked.** The page bar across the top of the window has the project's pages in the work's order
+  (Overview, then the five stages). Each stage tab shows its state: work running there, ready (✓), or still to do
+  (its needs on hover). The Overview says what's next. The user can open any stage at any time.
 - **Going back is safe.** If the story changes after shots exist, Loranze marks what's out of date. Nothing is deleted
   for you.
 - **A stage is done** when the next stage has what it needs from it:
@@ -38,8 +38,9 @@ skin and clothes in **Characters**, walls, floors and props in **World**.
   - Studio: `renders/final.mp4` exists.
 - In Characters, World and Animate, Loranze's usual rules hold (docs/ARCHITECTURE.md): select, then change only
   that; a snapshot before every change; one undo per request.
-- **The centre of the window:** Blender's 3D view, except in stages whose work isn't 3D. In Story (and later Studio),
-  a page covers the 3D view (the `center` panel, docs/BRIDGE_PROTOCOL.md).
+- **The window is an app** (the `frame` panel, docs/BRIDGE_PROTOCOL.md). Your projects, a project's Overview, Story
+  and Studio fill the whole window. Characters, World and Animate are the editor: Blender's 3D view with the side
+  panels and the timeline around it, under the page bar.
 
 ### 1 · Story (built)
 A new video opens on a wizard of two steps.
@@ -145,10 +146,18 @@ Loranze home:
 
 ## What's built
 - **Built (2026-12-02):**
-  - the stage bar and the stage ticks;
+  - the stage bar and the stage ticks (replaced 2026-12-03 by the page bar);
   - the Story stage as a three-step wizard (topic with web research, story drafted in one go, voice with
     ElevenLabs and a play-through);
-  - the centre panel in Blender's window;
+  - the centre panel in Blender's window (replaced 2026-12-03 by the app page);
   - project format 2.
+- **Built (2026-12-03):** Loranze as an app inside Blender's window: the home page (new video, every project as a card
+  with its picture, stages and what runs in it), each project's Overview (Mission Control: the stages, what's next,
+  the shots, the script, the video, what runs now, finished work and the activity log, all read from `production/`),
+  the page bar, and a light / dark switch for the studio and Blender together.
+- **Built (2026-12-04):** the home page in two columns (Loranze and its menu on the left), the new-video form (the
+  idea, 2D or 3D, a style from `styles/*/style.json`, frame, length, sound, rules: the idea, length and rules start
+  the brief), a Light / Dark / System theme button, animations with Motion, and the studio's move to Tailwind
+  (Home first; styles.css holds the screens not moved yet).
 - **Next:** the library on disk and linking in the bridge, then Characters, World, Animate (on today's shot editing)
   and Studio. See docs/ROADMAP.md.

@@ -88,7 +88,10 @@ def _override():
 
 WS = "Loranze"
 PANEL_AREA = "TEXT_EDITOR"   # what Blender has under a panel (never seen: the web view covers it)
-SIDES = ("left", "right", "bottom", "center")   # center: a page over the 3D view itself (the Story board), when shown
+SIDES = ("left", "right", "bottom", "center", "frame")
+# center: a page over the 3D view itself, when shown. frame: Loranze's app page: the whole window when `full` (the
+# projects, a project's overview, the pages that don't need the 3D view), else only the strip over Blender's top bar
+# (the page bar above the 3D editor)
 _ui = {"want": "simple", "panels": {}, "views": {}, "error": None, "fresh": False}
 # panels: side -> {"url", "size"} (points: width for left/right, height for bottom); views: side -> WebPanel
 
@@ -252,24 +255,50 @@ def _place_panels(win):
     if sys.platform != "darwin":
         _ui["error"] = "the studio inside Blender's window is Mac-only for now"
         return
-    from .webpanel_mac import WebPanel
+    from .webpanel_mac import GROW_BOTTOM, GROW_HEIGHT, GROW_LEFT, GROW_RIGHT, GROW_TOP, GROW_WIDTH, WebPanel, brand_window
+    # while the window is resized, AppKit stretches each panel the way its side does (Blender's layout catches up a
+    # moment later): nothing of Blender's own window shows between them
+    grow = {"left": GROW_HEIGHT | GROW_RIGHT, "right": GROW_HEIGHT | GROW_LEFT, "bottom": GROW_WIDTH | GROW_TOP,
+            "center": GROW_WIDTH | GROW_HEIGHT}
+    if _is_loranze(win):
+        brand_window()
     areas, v3d = {}, None
     if _is_loranze(win):
         v3d = _main_view(win.screen)
         if v3d is not None:
             areas = _sides(win.screen, v3d)
     k = _px(win)
-    for side, spec in _ui["panels"].items():
+    frame = _ui["panels"].get("frame")
+    whole = bool(frame and frame["show"] and frame.get("full") and _is_loranze(win))
+    for side, spec in sorted(_ui["panels"].items(), key=lambda kv: kv[0] == "frame"):   # the frame last: on top
         view = _ui["views"].get(side)
         if view is None:
-            if side == "center" and not spec["show"]:
+            if side in ("center", "frame") and not spec["show"]:
                 continue   # made the first time it is shown
             view = _ui["views"][side] = WebPanel(spec["url"])
+        if side == "frame":
+            if not (spec["show"] and _is_loranze(win)):
+                view.show(False)
+                continue
+            if whole:
+                w, h = view.content_size()
+                view.place(0, 0, w, h, GROW_WIDTH | GROW_HEIGHT)
+            else:   # the strip over Blender's top bar: what lies above the screen's own areas (the top bar is a
+                # window-wide area, not one of the screen's)
+                w, h = view.content_size()
+                below = max((a.y + a.height for a in win.screen.areas), default=0) / k
+                top = h - below if 12 <= h - below <= 80 else spec["size"]
+                view.place(0, h - top, w, top, GROW_WIDTH | GROW_BOTTOM)
+            view.show(True)
+            continue
+        if whole:   # the app page covers the window: nothing shows through it
+            view.show(False)
+            continue
         a = (v3d if spec["show"] else None) if side == "center" else areas.get(side)
         if a is None:
             view.show(False)
             continue
-        view.place(a.x / k, a.y / k, a.width / k, a.height / k)
+        view.place(a.x / k, a.y / k, a.width / k, a.height / k, grow.get(side, 0))
         view.show(True)
 
 
@@ -298,7 +327,7 @@ def panels(panels):
         if side not in SIDES:
             raise ValueError(f"a panel goes left, right, bottom or center, not {side!r}")
         old = _ui["panels"].get(side)
-        _ui["panels"][side] = {"url": spec["url"], "size": int(spec.get("size", 300)), "show": bool(spec.get("show", True))}
+        _ui["panels"][side] = {"url": spec["url"], "size": int(spec.get("size", 300)), "show": bool(spec.get("show", True)), "full": bool(spec.get("full", False))}
         view = _ui["views"].get(side)
         if view is not None and old and old["url"] != spec["url"]:
             view.load(spec["url"])

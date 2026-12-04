@@ -1,8 +1,8 @@
 // The local Loranze service (packages/core/src/server.ts). The token rides along as a cookie or the app's header.
 // Every call answers with the type the core sends (packages/core/src/types.ts).
 import type {
-  AnimateState, CastState, Look, Manifest, ManifestObject, Project, ProjectSummary, RenderEngine, RenderQuality,
-  RenderState, SetsState, ShotStatus, Stage, StageState, Story, StoryChange, View, Voice, VoiceState,
+  AnimateState, CastState, DashboardProject, Look, Manifest, ManifestObject, Project, ProjectSummary, RenderEngine, RenderQuality,
+  Production, RenderState, SetsState, ShotStatus, Stage, StageState, Story, StoryChange, StyleCard, ThemeMode, VideoOptions, View, Voice, VoiceState,
 } from "@loranze/core/types";
 
 async function call<T>(method: "GET" | "POST", url: string, body?: object): Promise<T> {
@@ -22,8 +22,14 @@ export type Scope = "everywhere" | "here";
 export const api = {
   projects: () => call<ProjectSummary[]>("GET", "/api/projects"),
   view: () => call<View>("GET", "/api/view"),
-  openView: (project: string | null, shot?: string | null) => call<View>("POST", "/api/view", { project, shot }),
-  createProject: (title: string, style?: string) => call<ProjectSummary>("POST", "/api/projects", { title, style }),
+  dashboard: () => call<DashboardProject[]>("GET", "/api/dashboard"),
+  overview: (open: boolean) => call<View>("POST", "/api/overview", { open }),
+  theme: () => call<{ mode: ThemeMode }>("GET", "/api/theme"),
+  setTheme: (mode: ThemeMode) => call<{ mode: ThemeMode }>("POST", "/api/theme", { mode }),
+  production: (p: string) => call<Production>("GET", `/api/projects/${p}/production`),
+  openView: (project: string | null, shot?: string | null, overview?: boolean) => call<View>("POST", "/api/view", { project, shot, overview }),
+  createProject: (title: string, style?: string, frame?: string, options?: VideoOptions) => call<ProjectSummary>("POST", "/api/projects", { title, style, frame, options }),
+  styles: () => call<StyleCard[]>("GET", "/api/styles"),
   project: (p: string) => call<Project & { stages: StageState[] }>("GET", `/api/projects/${p}`),
   importShot: (p: string, from: string, id?: string) => call<{ shot: string }>("POST", `/api/projects/${p}/shots`, { from, id }),
   status: (p: string, s: string) => call<ShotStatus>("GET", shot(p, s)),

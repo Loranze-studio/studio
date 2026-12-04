@@ -10,7 +10,7 @@ import path from "node:path";
 import { runTurn, type Turn, type TurnEvent } from "@loranze/agent";
 import { STAGES, projectPath, readJson, readProject, slug, writeJson, writeStage, writeTitle } from "./projects.ts";
 import { readItem } from "./library.ts";
-import { broadcast, currentView, showCentre } from "./shots.ts";
+import { broadcast, currentView, showFrame } from "./shots.ts";
 import type { Brief, Entry, Line, Scene, Stage, StageState, Story, StoryShot, StoryStep, Storyboard, TopicCard } from "./types.ts";
 
 /** JSON from outside (the AI's block, the board): checked field by field before anything is written. */
@@ -367,7 +367,7 @@ export function stageStatus(p: string): StageState[] {
 export async function setStage(p: string, stage: unknown): Promise<{ stage: Stage; stages: StageState[] }> {
   const st = writeStage(p, stage);
   const view = currentView();
-  if (view.project === p) await showCentre(st).catch(() => {});
+  if (view.project === p) await showFrame(st).catch(() => {});
   broadcast({ type: "stage", project: p, stage: st, stages: stageStatus(p) });
   return { stage: st, stages: stageStatus(p) };
 }

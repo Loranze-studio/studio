@@ -90,7 +90,7 @@ Either way, Blender prints `LORANZE_BRIDGE_READY port=<n>` once it is listening.
 | `selection` | | `{selected, active}` |
 | `play` | `on?` (none: toggle) | whether it is playing now. Blender's own playback, at the shot's speed. |
 | `ui` | `simple` | `{simple}`. Simple: the Loranze workspace. Full: Blender's own (Layout). |
-| `panels` | `panels: {left?, right?, bottom?: {url, size}, center?: {url, show}}` | The studio inside Blender's window (size in points: width, or the bottom's height). `center` is a page laid over the whole 3D view (the Story board), shown only while `show` is true. Mac only for now. |
+| `panels` | `panels: {left?, right?, bottom?: {url, size}, center?: {url, show}, frame?: {url, size, show, full}}` | The studio inside Blender's window (size in points: width, or the bottom's height). `frame` is Loranze's app page: with `full` it covers the whole window (and the other panels are hidden); without, it is the strip over Blender's top bar (`size`: its height if Blender's can't be measured). `center` is a page laid over the whole 3D view, shown only while `show` is true (no longer used by the core). Mac only for now. |
 | `theme` | `mode?` (`light`, `dark`; none: follow the Mac) | Loranze's colours for Blender. |
 | `view_camera` | | Look through the shot camera (Numpad 0). |
 | `camera_to_view` | | `{camera, note}`. Moves the shot camera to where the user is looking (Ctrl+Alt+Numpad 0). |

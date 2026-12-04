@@ -4,7 +4,8 @@ import { randomBytes } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import type { Project, ProjectMeta, ProjectSummary, ShotMeta, Stage, Storyboard } from "./types.ts";
+import { fileURLToPath } from "node:url";
+import type { Dim, Project, ProjectMeta, ProjectSummary, ShotMeta, Stage, Storyboard, StyleCard, VideoOptions } from "./types.ts";
 
 export const FORMAT = 2;
 /** The five stages of a video, in order (docs/PIPELINE.md). */
@@ -38,13 +39,48 @@ export function listProjects(): ProjectSummary[] {
     .sort((a, b) => String(b.created).localeCompare(String(a.created)));
 }
 
-export function createProject({ title, style = "toon-shorts", frame = "9:16", fps = 24 }: { title?: string; style?: string; frame?: string; fps?: number }) {
-  title = String(title ?? "").trim() || "Untitled video";   // the wizard names it after its topic
+/** The styles a video can be made in: every styles/<id>/style.json (styles/_template is the start of a new one). */
+export const stylesDir = () => path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../styles");
+export function listStyles(): StyleCard[] {
+  if (!existsSync(stylesDir())) return [];
+  return readdirSync(stylesDir())
+    .filter((d) => !d.startsWith("_") && existsSync(path.join(stylesDir(), d, "style.json")))
+    .map((d): StyleCard => {
+      const j = readJson<Partial<StyleCard>>(path.join(stylesDir(), d, "style.json"), {});
+      const dims = (Array.isArray(j.dims) ? j.dims : []).filter((x): x is Dim => x === "2d" || x === "3d");
+      return { id: d, name: String(j.name ?? d), about: String(j.about ?? ""), dims: dims.length ? dims : ["3d" as Dim], frame: FRAMES.includes(String(j.frame)) ? String(j.frame) : "9:16",
+        colours: (Array.isArray(j.colours) ? j.colours : []).map(String).slice(0, 4) };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+export const FRAMES = ["9:16", "16:9", "1:1"];
+
+/** The new-video form's choices, checked: anything odd falls back to the default. */
+export function cleanOptions(o: unknown): VideoOptions | undefined {
+  if (!o || typeof o !== "object") return undefined;
+  const x = o as Record<string, any>, sound = (x.sound ?? {}) as Record<string, unknown>;
+  const length = Math.round(Number(x.length) || 0);
+  return {
+    idea: String(x.idea ?? "").trim().slice(0, 20000),
+    dim: x.dim === "2d" ? "2d" : "3d",
+    length: length > 0 ? Math.min(length, 600) : 0,
+    sound: { voiceover: sound.voiceover !== false, music: !!sound.music, sfx: sound.sfx !== false,
+      ...(typeof sound.musicMood === "string" && sound.musicMood && sound.musicMood !== "auto" ? { musicMood: sound.musicMood.slice(0, 40) } : {}) },
+    rules: (Array.isArray(x.rules) ? x.rules : []).map((r: unknown) => String(r).trim().slice(0, 2000)).filter(Boolean).slice(0, 20),
+  };
+}
+
+export function createProject({ title, style = "toon-shorts", frame = "9:16", fps = 24, options }: { title?: string; style?: string; frame?: string; fps?: number; options?: unknown }) {
+  const opts = cleanOptions(options);
+  // no title: the first line of the idea (the story's wizard renames it after its topic)
+  title = String(title ?? "").trim() || opts?.idea.split("\n")[0]!.trim().slice(0, 80) || "Untitled video";
+  if (!/^[a-z0-9-]+$/.test(style)) style = "toon-shorts";
+  if (!FRAMES.includes(frame)) frame = "9:16";
   let id = slug(title);
   while (existsSync(projectPath(id))) id = `${slug(title)}-${randomBytes(2).toString("hex")}`;
   const dir = projectPath(id);
   for (const sub of ["story", "cast", "sets", "shots", "audio", "memory", "agent", "renders"]) mkdirSync(path.join(dir, sub), { recursive: true });
-  const meta: ProjectMeta = { format: FORMAT, id: `p_${randomBytes(6).toString("hex")}`, title, style, frame, fps, stage: "story", uses: [], created: new Date().toISOString() };
+  const meta: ProjectMeta = { format: FORMAT, id: `p_${randomBytes(6).toString("hex")}`, title, style, frame, fps, stage: "story", uses: [], created: new Date().toISOString(), ...(opts ? { options: opts } : {}) };
   writeJson(path.join(dir, "loranze.json"), meta);
   writeJson(path.join(dir, "story", "storyboard.json"), { scenes: [], lines: [] });
   return { ...meta, uid: meta.id, id };

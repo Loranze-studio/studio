@@ -61,6 +61,24 @@ def _blender_window():
     return best
 
 
+# NSAutoresizingMask: which margins and sizes stretch when the window does
+GROW_LEFT, GROW_WIDTH, GROW_RIGHT, GROW_BOTTOM, GROW_HEIGHT, GROW_TOP = 1, 2, 4, 8, 16, 32
+
+
+def brand_window(title="Loranze"):
+    """Blender's window, Loranze's: its title says Loranze (Blender writes "shot.blend - Blender 4.5" there each time
+    a file opens or saves, so this is asked again every layout tick; it does nothing when nothing changed)."""
+    win = _blender_window()
+    if not win:
+        return
+    now = _send(ctypes.c_void_p, win, "title")
+    text = _send(ctypes.c_char_p, now, "UTF8String") if now else None
+    if text != title.encode():
+        _send(None, win, "setTitle:", _str(title), argtypes=(ctypes.c_void_p,))
+    if _send(ctypes.c_void_p, win, "representedURL"):   # the file's icon beside the title
+        _send(None, win, "setRepresentedURL:", None, argtypes=(ctypes.c_void_p,))
+
+
 class WebPanel:
     def __init__(self, url):
         self.win = _blender_window()
@@ -76,6 +94,7 @@ class WebPanel:
             pass
         _send(None, self.content, "addSubview:", self.view, argtypes=(ctypes.c_void_p,))
         self.frame = None
+        self.grow = 0
         self.hidden = False
         self.load(url)
 
@@ -88,9 +107,14 @@ class WebPanel:
         b = _send(Rect, self.content, "bounds")
         return b.w, b.h
 
-    def place(self, x, y, w, h):
-        """Put the panel here, in the window's content (points, from the bottom-left)."""
+    def place(self, x, y, w, h, grow=0):
+        """Put the panel here, in the window's content (points, from the bottom-left). `grow`: how AppKit moves it
+        while the window is being resized (an NSAutoresizingMask: the GROW_* below), so it keeps up with the window
+        between Blender's layout ticks instead of showing Blender underneath."""
         f = (round(x, 1), round(y, 1), round(w, 1), round(h, 1))
+        if grow != self.grow:
+            self.grow = grow
+            _send(None, self.view, "setAutoresizingMask:", grow, argtypes=(ctypes.c_ulong,))
         if f != self.frame:
             self.frame = f
             _send(None, self.view, "setFrame:", Rect(*f), argtypes=(Rect,))
