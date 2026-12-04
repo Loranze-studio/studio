@@ -3,6 +3,7 @@
 // The local Loranze service: a small HTTP API on 127.0.0.1 for the studio UI, plus the studio's own files and each
 // project's previews. A token made at start is required on every request (the desktop app sends it as a header; in
 // a browser, open the printed link once and it is kept as a cookie), so other web pages can't use it.
+import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -13,7 +14,8 @@ import { createProject, importShot, listProjects, listStyles, listVideoTypes, pr
 import { typeReport } from "./videotypes.ts";
 import { ideasDefaults, latestIdeas, moreIdeas, startIdeas, stopIdeas } from "./ideas.ts";
 import { prepareBlenderMcp } from "@loranze/agent";
-import { draftStory, readStory, useTopic, setStage, stageStatus, storyAiStart, storyAiStop, storyUndo, writeStory } from "./story.ts";
+import { sayLine, stopSay } from "./rough.ts";
+import { draftStory, kickoffStory, readStory, readStoryChat, useTopic, setStage, stageStatus, storyAiStart, storyAiStop, storyUndo, writeStory } from "./story.ts";
 import { acceptNewer, answerPending, castAiStart, castAiStop, changeLook, libraryThumb, readCast, selectCharacter, showSelected, thumbFile, useFromLibrary } from "./characters.ts";
 import { animateAll, animateShot, makeShot, makeShots, openShot, readAnimate, stopAnimateAll } from "./animate.ts";
 import { buildSet, keepSetHere, librarySetThumb, readSets, selectSet, setThumb, showSelectedSet, useSet } from "./sets.ts";
@@ -73,12 +75,25 @@ function newVideo(b: Raw) {
   const o = p.options;
   if (o?.idea) {
     const sound = [o.sound.voiceover && "a narrator", o.sound.music && `a music track${o.sound.musicMood ? ` (${o.sound.musicMood})` : ""}`, o.sound.sfx && "sound effects"].filter(Boolean);
-    const notes = [o.idea.length > 500 ? `The idea in full: ${o.idea}` : "", o.rules.length ? `Rules: ${o.rules.join("; ")}.` : "",
-      `Sound: ${sound.length ? sound.join(", ") : "none"}.`, `Made in ${o.dim.toUpperCase()}.`].filter(Boolean).join("\n");
+    const notes = [o.rules.length ? `Rules: ${o.rules.join("; ")}.` : "", `Sound: ${sound.length ? sound.join(", ") : "none"}.`, `Made in ${o.dim.toUpperCase()}.`].filter(Boolean).join("\n");
+    // a long idea (notes or a pasted script): its first paragraph is the topic, all of it the research
+    const long = o.idea.length > 500;
+    const topic = long ? o.idea.split(/\n\s*\n/)[0]!.replace(/\s+/g, " ").trim().slice(0, 500) : o.idea.slice(0, 500);
     // no length asked for: the type's usual one
-    writeStory(p.id, { brief: { topic: o.idea.slice(0, 500), seconds: o.length || readVideoType(p.videoType)?.length || null, notes: notes.slice(0, 1500) } });
+    // the idea is the topic: straight to writing the story, no "Find the topic"
+    writeStory(p.id, { step: "story", brief: { topic, seconds: o.length || readVideoType(p.videoType)?.length || null, notes: notes.slice(0, 1500), ...(long ? { research: o.idea.slice(0, 10000) } : {}) } });
   }
   return p;
+}
+
+/** A web link from a page (an idea's evidence, a source): opened in the person's own browser, since Blender's window
+ * can't show other sites. Only http and https links. */
+function openUrl(raw: unknown): Promise<{ opened: boolean }> {
+  let u: URL;
+  try { u = new URL(String(raw ?? "")); } catch { throw new Error("not a link"); }
+  if (!/^https?:$/.test(u.protocol) || u.href.length > 4096) throw new Error("only web links open");
+  const [bin, args] = process.platform === "darwin" ? ["open", [u.href]] : process.platform === "win32" ? ["rundll32", ["url.dll,FileProtocolHandler", u.href]] : ["xdg-open", [u.href]];
+  return new Promise((res) => execFile(bin, args as string[], (err) => res({ opened: !err })));
 }
 
 /** [method, path, handler]: the path's captures (project, shot…) and the POST body; the answer is sent as JSON. */
@@ -94,11 +109,7 @@ const routes: Route[] = [
   ["GET", /^\/api\/formats$/, () => listVideoTypes()],
   ["GET", /^\/api\/projects\/([^/]+)\/type$/, ([p]) => typeReport(p)],
   ["GET", /^\/api\/styles$/, () => listStyles()],
-  // "Surprise me": ideas from what's trending, before a project exists
-  ["GET", /^\/api\/ideas$/, async () => ({ run: latestIdeas(), ...(await ideasDefaults()) })],
-  ["POST", /^\/api\/ideas$/, (_m, b) => startIdeas(b)],
-  ["POST", /^\/api\/ideas\/(i[0-9a-z-]+)\/more$/, ([id], b) => moreIdeas(id, b)],
-  ["POST", /^\/api\/ideas\/(i[0-9a-z-]+)\/stop$/, ([id]) => stopIdeas(id)],
+  ["POST", /^\/api\/open-url$/, (_m, b) => openUrl(b.url)],
   // "Surprise me": ideas from what's trending, before a project exists
   ["GET", /^\/api\/ideas$/, async () => ({ run: latestIdeas(), ...(await ideasDefaults()) })],
   ["POST", /^\/api\/ideas$/, (_m, b) => startIdeas(b)],
@@ -114,9 +125,13 @@ const routes: Route[] = [
   ["GET", /^\/api\/projects\/([a-z0-9-]+)\/activity$/, ([p], q) => readActivity(p, { before: Number(q.before) || 0, limit: Number(q.limit) || 200, stage: q.stage || undefined, kind: q.kind || undefined, q: q.q || undefined })],
   ["GET", /^\/api\/projects\/([a-z0-9-]+)\/story$/, ([p]) => readStory(p)],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/story$/, ([p], b) => writeStory(p, b)],
+  ["GET", /^\/api\/projects\/([a-z0-9-]+)\/story\/chat$/, ([p]) => readStoryChat(p)],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/story\/undo$/, ([p]) => storyUndo(p)],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/story\/topic$/, ([p], b) => useTopic(p, b.id)],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/story\/draft$/, ([p]) => draftStory(p)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/story\/kickoff$/, ([p]) => kickoffStory(p)],
+  ["POST", /^\/api\/say$/, (_m, b) => sayLine(b)],
+  ["POST", /^\/api\/say\/stop$/, () => stopSay()],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/story\/ai$/, ([p], b) => storyAiStart(p, b)],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/story\/ai\/stop$/, ([p]) => storyAiStop(p)],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots$/, ([p], b) => ({ shot: importShot(p, b) })],

@@ -1,6 +1,6 @@
 // The local Loranze service (packages/core/src/server.ts). The token rides along as a cookie or the app's header.
 // Every call answers with the type the core sends (packages/core/src/types.ts).
-import type { ActivityPage, IdeasAsk, IdeasRun, AnimateState, CastState, Connections, DashboardProject, LogName, LogTail, Look, Manifest, ManifestObject, Project, ProjectSummary, RenderEngine, RenderQuality, Production, RenderState, SetsState, ShotStatus, Stage, StageState, Story, StoryChange, StyleCard, ThemeMode, VideoOptions, View, Voice, VoiceState, TypeReport, VideoType } from "@loranze/core/types";
+import type { ActivityPage, IdeasAsk, IdeasRun, AnimateState, CastState, Connections, DashboardProject, LogName, LogTail, Look, Manifest, ManifestObject, Project, ProjectSummary, RenderEngine, RenderQuality, Production, RenderState, SetsState, ShotStatus, Stage, StageState, Story, StoryChange, StoryChatTurn, StyleCard, ThemeMode, VideoOptions, View, Voice, VoiceState, TypeReport, VideoType } from "@loranze/core/types";
 
 async function call<T>(method: "GET" | "POST", url: string, body?: object): Promise<T> {
   const res = await fetch(url, { method, headers: body ? { "content-type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
@@ -34,6 +34,7 @@ export const api = {
   formats: () => call<VideoType[]>("GET", "/api/formats"),
   typeReport: (p: string) => call<TypeReport>("GET", `/api/projects/${p}/type`),
   styles: () => call<StyleCard[]>("GET", "/api/styles"),
+  openUrl: (url: string) => call<{ opened: boolean }>("POST", "/api/open-url", { url }),
   ideas: () => call<{ run: IdeasRun | null; region: string }>("GET", "/api/ideas"),
   startIdeas: (ask: Partial<IdeasAsk>) => call<IdeasRun>("POST", "/api/ideas", { ask }),
   moreIdeas: (id: string, message: string) => call<IdeasRun>("POST", `/api/ideas/${id}/more`, { message }),
@@ -57,9 +58,13 @@ export const api = {
   cameraToView: (p: string, s: string) => call<{ undo: number; note?: string }>("POST", `${shot(p, s)}/camera-to-view`),
   stage: (p: string, stage: Stage) => call<{ stage: Stage; stages: StageState[] }>("POST", `/api/projects/${p}/stage`, { stage }),
   story: (p: string) => call<Story>("GET", `/api/projects/${p}/story`),
+  storyChat: (p: string) => call<StoryChatTurn[]>("GET", `/api/projects/${p}/story/chat`),
   writeStory: (p: string, update: StoryChange) => call<Story>("POST", `/api/projects/${p}/story`, update),
   chooseTopic: (p: string, id: string) => call<Story>("POST", `/api/projects/${p}/story/topic`, { id }),
   draftStory: (p: string) => call<Started>("POST", `/api/projects/${p}/story/draft`),
+  kickoffStory: (p: string) => call<{ started: boolean }>("POST", `/api/projects/${p}/story/kickoff`),
+  say: (text: string, who: string, speakers: string[]) => call<{ said: boolean }>("POST", "/api/say", { text, who, speakers }),
+  sayStop: () => call<{ stopped: boolean }>("POST", "/api/say/stop"),
   voices: () => call<{ configured: boolean; voices: Voice[] }>("GET", "/api/voices"),
   voice: (p: string) => call<VoiceState>("GET", `/api/projects/${p}/voice`),
   setVoice: (p: string, who: string, voice: string) => call<VoiceState>("POST", `/api/projects/${p}/voice/cast`, { who, voice }),

@@ -11,7 +11,7 @@ import { runTurn, type Turn, type TurnEvent } from "@loranze/agent";
 import { STAGES, projectPath, readJson, readProject, slug, writeJson, writeStage, writeTitle } from "./projects.ts";
 import { readItem } from "./library.ts";
 import { broadcast, currentView, showFrame } from "./shots.ts";
-import type { Brief, Entry, Line, Scene, Stage, StageState, Story, StoryShot, StoryStep, Storyboard, TopicCard } from "./types.ts";
+import type { Brief, Entry, Line, Scene, SketchShape, Stage, StageState, Story, StoryChatTurn, StoryShot, StoryStep, Storyboard, TopicCard } from "./types.ts";
 
 /** JSON from outside (the AI's block, the board): checked field by field before anything is written. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -27,7 +27,7 @@ const isStep = (s: unknown): s is StoryStep => STORY_STEPS.includes(s as StorySt
 
 /** A checked change to the story (cleanStory's answer). */
 export interface StoryUpdate {
-  brief?: Partial<Pick<Brief, "topic" | "audience" | "catch" | "notes" | "seconds">>;
+  brief?: Partial<Pick<Brief, "topic" | "audience" | "catch" | "notes" | "seconds" | "research">>;
   hooks?: string[];
   hook?: string;
   storyboard?: CleanStoryboard;
@@ -158,6 +158,26 @@ export async function useTopic(p: string, topicId: string): Promise<Story> {
   return out;
 }
 
+/** What Loranze AI is asked first when a project arrives with its topic (from Surprise me or the form): get to know
+ * it, write that down, then draft. */
+const KICKOFF = "This project arrived with its topic. First get to know it: a few quick web searches to understand " +
+  "what it is, the real facts (the why and the how), why people are looking at it right now, and who is. Put what " +
+  "you found in the brief's `research` as plain text under these headings: What it is, Why now, Who's watching, The " +
+  "facts (each with its source link), The angle. Set the brief's `catch` and `audience` from it. Then, in this same " +
+  "answer: " + DRAFT.charAt(0).toLowerCase() + DRAFT.slice(1);
+
+/**
+ * The first turn of a project that came with its topic: Loranze AI researches it and drafts the story, by itself.
+ * Only once: not when the story already has something, the conversation has started, or Loranze AI is busy.
+ */
+export async function kickoffStory(p: string): Promise<{ started: boolean }> {
+  const { brief, storyboard } = readStory(p);
+  if (!brief.topic || storyboard.scenes.length || storyboard.lines.length || running.has(p) || readStoryChat(p).length) return { started: false };
+  if (brief.step === "topic") writeStory(p, { step: "story" });
+  await storyAiStart(p, { message: KICKOFF, say: "Get to know the topic, then draft the story" });
+  return { started: true };
+}
+
 /** Draft (or redraft) the whole story from the brief. */
 export const draftStory = (p: string) => storyAiStart(p, { message: DRAFT, say: "Draft the whole story" });
 
@@ -184,6 +204,51 @@ function id(v: unknown, fallback: string): string;
 function id(v: unknown, fallback: null): string | null;
 function id(v: unknown, fallback: string | null): string | null { const s = slug(v ?? ""); return s === "untitled" ? fallback : s; }
 
+// ---------- sketches: a few rough shapes per shot ----------
+
+const POSES = ["stand", "walk", "run", "point", "cheer", "sit", "fall"], FACES = ["left", "right", "front"];
+const MOODS = ["happy", "sad", "surprised", "neutral", "angry", "scared"], FILLS = ["none", "accent", "mark", "warm", "fresh", "ink"];
+/** A shot's sketch, checked: known shapes only, numbers in reach, short words, at most 16 shapes; a path only of
+ * drawing commands and numbers. Nothing if there's nothing usable. */
+export function cleanSketch(v: unknown): SketchShape[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const n = (x: unknown, lo = -20, hi = 120) => { const k = Number(x); return Number.isFinite(k) ? Math.max(lo, Math.min(hi, Math.round(k * 10) / 10)) : null; };
+  const label = (x: unknown) => (typeof x === "string" && x.trim() ? { label: x.trim().slice(0, 30) } : {});
+  const pick = <T extends string>(x: unknown, from: string[]) => (from.includes(x as string) ? (x as T) : undefined);
+  const fill = (x: unknown) => { const f = pick<NonNullable<Extract<SketchShape, { t: "box" }>["fill"]>>(x, FILLS); return f ? { fill: f } : {}; };
+  const out: SketchShape[] = [];
+  for (const raw of v.slice(0, 24)) {
+    const r = (raw ?? {}) as Record<string, unknown>;
+    const t = r.t ?? r.type;
+    let shape: SketchShape | null = null;
+    if (t === "ground") { const y = n(r.y, 0, 100); if (y != null) shape = { t, y }; }
+    else if (t === "figure") {
+      const x = n(r.x), y = n(r.y), h = n(r.h ?? r.size, 4, 100);
+      if (x != null && y != null && h != null) { const pose = pick<"stand">(r.pose, POSES), face = pick<"left">(r.face, FACES); shape = { t, x, y, h, ...label(r.label), ...(pose ? { pose } : {}), ...(face ? { face } : {}) }; }
+    } else if (t === "head") {
+      const x = n(r.x), y = n(r.y), rr = n(r.r ?? r.size, 2, 60);
+      if (x != null && y != null && rr != null) { const mood = pick<"happy">(r.mood, MOODS); shape = { t, x, y, r: rr, ...label(r.label), ...(mood ? { mood } : {}) }; }
+    } else if (t === "box") {
+      const x = n(r.x), y = n(r.y), w = n(r.w, 1, 140), h = n(r.h, 1, 140);
+      if (x != null && y != null && w != null && h != null) shape = { t, x, y, w, h, ...label(r.label), ...fill(r.fill) };
+    } else if (t === "circle") {
+      const x = n(r.x), y = n(r.y), rr = n(r.r, 1, 80);
+      if (x != null && y != null && rr != null) shape = { t, x, y, r: rr, ...label(r.label), ...fill(r.fill) };
+    } else if (t === "line" || t === "arrow") {
+      const x1 = n(r.x1), y1 = n(r.y1), x2 = n(r.x2), y2 = n(r.y2);
+      if (x1 != null && y1 != null && x2 != null && y2 != null) shape = { t, x1, y1, x2, y2 };
+    } else if (t === "text") {
+      const x = n(r.x), y = n(r.y), words = typeof r.text === "string" ? r.text.trim().slice(0, 40) : "";
+      if (x != null && y != null && words) shape = { t, x, y, text: words };
+    } else if (t === "sun") { const x = n(r.x), y = n(r.y); if (x != null && y != null) shape = { t, x, y }; }
+    else if (t === "cloud") { const x = n(r.x), y = n(r.y), w = n(r.w ?? 18, 4, 80); if (x != null && y != null && w != null) shape = { t, x, y, w }; }
+    else if (t === "path" && typeof r.d === "string" && /^[MLHVCSQTAZmlhvcsqtaz0-9.,\s-]{1,600}$/.test(r.d)) shape = { t, d: r.d.trim(), ...fill(r.fill) };
+    if (shape) out.push(shape);
+    if (out.length >= 16) break;
+  }
+  return out.length ? out : undefined;
+}
+
 /** Make a story update safe to write: ids are slugs, numbers are numbers, nothing unexpected. Throws if it isn't a story. */
 export function cleanStory(input: unknown, { cast = [] }: { cast?: Entry[] } = {}): StoryUpdate {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("a story update is an object");
@@ -194,6 +259,7 @@ export function cleanStory(input: unknown, { cast = [] }: { cast?: Entry[] } = {
     const b: NonNullable<StoryUpdate["brief"]> = out.brief = {};
     for (const k of ["topic", "audience", "catch"] as const) if (u.brief[k] !== undefined) b[k] = text(u.brief[k], 500);
     if (u.brief.notes !== undefined) b.notes = text(u.brief.notes, 1500);   // the user's requirements: tone, style, must-haves
+    if (u.brief.research !== undefined) b.research = text(u.brief.research, 10000);   // found before the project: direction, facts, sources
     if (u.brief.seconds !== undefined) {
       const n = Number(u.brief.seconds);
       b.seconds = Number.isFinite(n) && n > 0 ? Math.min(600, Math.round(n)) : null;
@@ -300,6 +366,8 @@ function cleanStoryboard(sb: Raw, knownCast: Entry[] = []): CleanStoryboard {
         lines: [...new Set([...own, ...told])],
         // a shot somewhere other than its scene's set (the scene cuts between places)
         ...(sh?.set ? { set: id(typeof sh.set === "object" ? sh.set.id ?? sh.set.name : sh.set, null) } : {}),
+        ...(() => { const k = cleanSketch(sh?.sketch); return k ? { sketch: k } : {}; })(),
+        ...(text(sh?.sound, 200) ? { sound: text(sh?.sound, 200) } : {}),
       };
     });
     const out: Scene = { id: sid, title: text(sc?.title ?? sc?.name, 120), shots };
@@ -361,11 +429,30 @@ export function stageStatus(p: string): StageState[] {
   const empty = { characters: !cast.length, world: !sets.length, animate: !shots.length && !project.shots.length };
   const first = { characters: "who's in each shot (Story)", world: "a set for each scene (Story)", animate: "shot cards (Story)" };
   for (const k of Object.keys(empty) as (keyof typeof empty)[]) if (empty[k]) needs[k] = [first[k]];
-  return STAGES.map((stage) => ({ stage, done: !needs[stage].length, needs: needs[stage] }));
+  // step by step: a stage opens once every stage before it is done
+  let waits: Stage | undefined;
+  const out = STAGES.map((stage) => {
+    const st: StageState = { stage, done: !needs[stage].length, needs: needs[stage], open: !waits, ...(waits ? { waitsFor: waits } : {}) };
+    if (!st.done && !waits) waits = stage;
+    return st;
+  });
+  // a project left on a stage that isn't open yet (from before the rule, or its story was undone) goes back to the
+  // first one still to finish
+  const here = out.find((x) => x.stage === project.stage);
+  if (here && !here.open && here.waitsFor) try { writeStage(p, here.waitsFor); } catch { /* read only: shown as it is */ }
+  return out;
 }
+
+const STAGE_SAY: Record<Stage, string> = { story: "the Story", characters: "the Characters", world: "the World", animate: "Animate", studio: "the Studio" };
 
 /** Move a project to another stage: the stage bar, and Blender's window (the board covers the 3D view in Story). */
 export async function setStage(p: string, stage: unknown): Promise<{ stage: Stage; stages: StageState[] }> {
+  // step by step: no going on to a stage before the ones before it are done (going back is always fine)
+  const want = stageStatus(p).find((x) => x.stage === stage);
+  if (want && !want.open) {
+    const first = stageStatus(p).find((x) => x.stage === want.waitsFor)!;
+    throw new Error(`Finish ${STAGE_SAY[first.stage]} first: it still needs ${first.needs.slice(0, 3).join(", ")}${first.needs.length > 3 ? ` and ${first.needs.length - 3} more` : ""}.`);
+  }
   const st = writeStage(p, stage);
   const view = currentView();
   if (view.project === p) await showFrame(st).catch(() => {});
@@ -376,6 +463,21 @@ export async function setStage(p: string, stage: unknown): Promise<{ stage: Stag
 // ---------- the story turn: a conversation with Loranze AI ----------
 
 const running = new Map<string, { run: Turn | null }>();
+
+// ---------- the conversation, kept: story/chat.json ----------
+
+const chatFile = (p: string) => path.join(storyDir(p), "chat.json");
+const CHAT_KEEP = 200;
+/** The Story page's conversation with Loranze AI, oldest first. A turn left running by a stopped Loranze is ended. */
+export function readStoryChat(p: string): StoryChatTurn[] {
+  const turns = readJson<StoryChatTurn[]>(chatFile(p), []);
+  const last = turns.at(-1);
+  if (last && !last.done && !running.has(p)) { last.done = true; last.error ??= "Stopped when Loranze closed."; }
+  return turns;
+}
+function chat(p: string, change: (turns: StoryChatTurn[]) => void) {
+  try { const turns = readStoryChat(p); change(turns); writeJson(chatFile(p), turns.slice(-CHAT_KEEP)); } catch { /* the conversation is a record only */ }
+}
 
 /** A turn. `say`: what the chat shows for it, when the message itself is Loranze's own (a draft). */
 export async function storyAiStart(p: string, { message, say = null }: { message?: unknown; say?: string | null }) {
@@ -391,12 +493,14 @@ export async function storyAiStart(p: string, { message, say = null }: { message
     "```json\n" + JSON.stringify(board, null, 2) + "\n```\n\nThe user says: " + msg;
   const turn: { run: Turn | null } = { run: null };
   running.set(p, turn);
-  broadcast({ type: "story-ai", project: p, phase: "start", message: say ? text(say, 200) : msg });
+  const shown = say ? text(say, 200) : msg;
+  chat(p, (t) => t.push({ message: shown, at: new Date().toISOString(), steps: [], reply: "" }));
+  broadcast({ type: "story-ai", project: p, phase: "start", message: shown });
   try {
     turn.run = runTurn({
       cwd: projectPath(p), prompt, style: project.style, videoType: project.videoType, mode,
       onEvent: (ev) => {
-        if (ev.type === "step") broadcast({ type: "story-ai", project: p, phase: "step", say: ev.say });
+        if (ev.type === "step") { chat(p, (t) => { const l = t.at(-1); if (l) l.steps = [...l.steps, ev.say].slice(-80); }); broadcast({ type: "story-ai", project: p, phase: "step", say: ev.say }); }
         else if (ev.type === "text") broadcast({ type: "story-ai", project: p, phase: "text", text: withoutBlock(ev.text) });
         else if (ev.type === "done" || ev.type === "error") finishStory(p, ev);
       },
@@ -408,6 +512,7 @@ export async function storyAiStart(p: string, { message, say = null }: { message
 function finishStory(p: string, ev: Extract<TurnEvent, { type: "done" | "error" }>) {
   running.delete(p);
   if (ev.type === "error") {
+    chat(p, (t) => { const l = t.at(-1); if (l) Object.assign(l, { done: true, error: ev.stopped ? "Stopped." : ev.message }); });
     broadcast({ type: "story-ai", project: p, phase: "error", message: ev.message, limit: ev.limit, stopped: ev.stopped });
     return;
   }
@@ -416,6 +521,7 @@ function finishStory(p: string, ev: Extract<TurnEvent, { type: "done" | "error" 
     const block = parseStoryBlock(ev.text);
     if (block) { writeStory(p, block, { by: "ai" }); updated = true; }
   } catch (e) { problem = `Loranze couldn't use the AI's change to the board (${(e as Error).message}). Ask it to try again.`; }
+  chat(p, (t) => { const l = t.at(-1); if (l) Object.assign(l, { done: true, reply: withoutBlock(ev.text), updated, error: problem, ms: ev.ms }); });
   broadcast({ type: "story-ai", project: p, phase: "done", text: withoutBlock(ev.text), updated, problem, ms: ev.ms, cost: ev.cost, usage: ev.usage });
 }
 

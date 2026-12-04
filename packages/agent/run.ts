@@ -81,8 +81,8 @@ function logAi(cwd: string, text: string) {
 }
 
 /**
- * `mode`: "blender" (the shot, with BlenderMCP's tools), "story" (the Story stage: no tools at all, not even
- * another MCP server; it answers in words and a `loranze-story` block) or "topic" (the new-video wizard's first
+ * `mode`: "blender" (the shot, with BlenderMCP's tools), "story" (the Story stage: only web search and reading pages,
+ * to get the facts right; it answers in words and a `loranze-story` block) or "topic" (the new-video wizard's first
  * step: the same, plus web search and reading pages, to find what's doing well) or "cast" (the Characters stage: no
  * tools; it answers in words and a `loranze-cast` block of looks, which Loranze builds). Both resume the project's one session, so
  * what was decided in the story is remembered when the shots are built.
@@ -159,7 +159,7 @@ export function runTurn({ cwd, prompt, blenderPort, onEvent, style, videoType, m
   const sessionId = session || randomUUID();
   if (!session) writeFileSync(sessionFile, sessionId);
   if (!BRIEFS[mode]) throw new Error(`no AI mode ${mode}`);
-  const blender = mode === "blender", web = mode === "topic" || mode === "ideas";
+  const blender = mode === "blender", web = mode === "topic" || mode === "ideas" || mode === "story";
   const mcp = JSON.stringify({ mcpServers: blender ? { blender: blenderMcpServer(blenderPort ?? 0) } : {} });
   const args = ["-p", "--output-format", "stream-json", "--verbose", "--model", model,
     "--mcp-config", mcp, "--strict-mcp-config", "--tools", web ? WEB_TOOLS.join(",") : "",

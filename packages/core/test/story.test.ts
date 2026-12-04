@@ -11,6 +11,7 @@ import type { StudioEvent } from "../src/types.ts";
 const home = mkdtempSync(path.join(tmpdir(), "loranze-story-"));
 process.env.LORANZE_HOME = home;
 const core = await import("../src/index.ts");
+const { writeStage } = await import("../src/projects.ts");
 const { chooseTopic, cleanStory, createProject, useTopic, followAll, parseStoryBlock, projectPath, readProject, readStory, setStage, stageStatus,
   storyAiStart, storyUndo, withoutBlock, writeStory } = core;
 after(() => rmSync(home, { recursive: true, force: true }));
@@ -209,7 +210,7 @@ let input = ""; process.stdin.on("data", (d) => (input += d)); process.stdin.on(
     assert.equal(readStory(p).brief.topics[0].title, "The bank tunnel");
   });
 
-  it("on the story step: no tools at all, and the story on the board", async () => {
+  it("on the story step: only web search (for the facts), and the story on the board", async () => {
     const block = "```loranze-story\n" + JSON.stringify({ hooks: ["One", "Two", "Three"] }) + "\n```";
     fake(`Here are three hooks.\n${block}`);
     const p = createProject({ title: "Tunnels" }).id;
@@ -219,8 +220,8 @@ let input = ""; process.stdin.on("data", (d) => (input += d)); process.stdin.on(
     assert.equal(ev.phase, "done");
     assert.equal(ev.updated, true);
     assert.deepEqual(readStory(p).brief.hooks, ["One", "Two", "Three"]);
-    assert.equal(args[args.indexOf("--tools") + 1], "");
-    assert.ok(!args.includes("--allowedTools"));
+    assert.equal(args[args.indexOf("--tools") + 1], "WebSearch,WebFetch");
+    assert.ok(!args.some((a: string) => a.includes("blender")));
     assert.match(sys(args), /STORY stage/);
     assert.ok(existsSync(path.join(projectPath(p), "agent", "session")));
   });
@@ -247,5 +248,23 @@ let input = ""; process.stdin.on("data", (d) => (input += d)); process.stdin.on(
     assert.match(input, /Draft the whole story now/);
     assert.match(input, /funny, no gore/);
     assert.doesNotMatch(input, /"topics"/);   // the other ideas aren't sent once past the topic step
+  });
+});
+
+describe("step by step", () => {
+  it("a stage opens only once every stage before it is done, and going back is always fine", async () => {
+    const p = createProject({ title: "Step by step", style: "cartoon-3d", frame: "9:16" }).id;
+    const st = stageStatus(p);
+    assert.deepEqual(st.map((s) => s.open), [true, false, false, false, false]);
+    assert.equal(st.find((s) => s.stage === "studio")!.waitsFor, "story");
+    await assert.rejects(setStage(p, "studio"), /Finish the Story first/);
+    await assert.rejects(setStage(p, "characters"), /still needs a topic/);
+    assert.equal((await setStage(p, "story")).stage, "story");
+  });
+  it("a project left on a stage that isn't open goes back to the first one to finish", () => {
+    const p = createProject({ title: "Left on studio" }).id;
+    writeStage(p, "studio");
+    stageStatus(p);
+    assert.equal(readProject(p).stage, "story");
   });
 });

@@ -417,13 +417,14 @@ function Bottom({ st }: { st: Studio }) {
 /** The pages that cover Blender's window (the core lays the window out the same way: shots.ts frameFull). */
 const isFull = (st: Studio) => !st.id || st.overview || st.project?.stage === "story" || st.project?.stage === "studio";
 
-/** Story as a page: the scenes, the board, and the conversation with Loranze AI. */
+/** Story as a page: Loranze AI on the left, the story being designed on the right (director mode). */
 function StoryPage({ st }: { st: Studio }) {
   return (
-    <div className="story-page">
-      <div className="sp-col left"><Scenes id={st.id!} /></div>
-      <div className="sp-col mid"><StoryBoard id={st.id!} title={st.project?.title ?? st.id!} /></div>
-      <div className="sp-col right"><StoryChat project={st.id!} /></div>
+    <div className="grid h-full min-h-0 grid-cols-[minmax(320px,380px)_minmax(0,1fr)]">
+      <StoryChat project={st.id!} />
+      <div className="min-h-0">
+        <StoryBoard id={st.id!} title={st.project?.title ?? st.id!} frame={st.project?.frame} />
+      </div>
     </div>
   );
 }

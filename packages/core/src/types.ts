@@ -117,6 +117,10 @@ export interface StageState {
   stage: Stage;
   done: boolean;
   needs: string[];
+  /** every stage before it is done: it can be opened (the work goes step by step) */
+  open: boolean;
+  /** when it can't: the first stage before it still to finish */
+  waitsFor?: Stage;
 }
 
 // ---------- the story ----------
@@ -138,6 +142,8 @@ export interface Brief {
   catch: string;
   seconds: number | null;
   notes: string;
+  /** A long idea from the new-project form (notes, a pasted script), kept whole: the story is built on it. */
+  research?: string;
   hooks: string[];
   hook: string;
   topics: TopicCard[];
@@ -160,7 +166,25 @@ export interface StoryShot {
   lines: string[];
   /** a shot somewhere other than its scene's set */
   set?: string | null;
+  /** a rough sketch of the shot, drawn by Loranze AI: a few shapes in a 0-100 frame (the Story page draws them in pencil) */
+  sketch?: SketchShape[];
+  /** what we hear besides the lines: effects, the music's cue ("door creaks; music drops out") */
+  sound?: string;
 }
+
+/** One shape of a shot's sketch. x and y go 0-100 across and down the frame, whatever its shape. */
+export type SketchShape =
+  | { t: "ground"; y: number }
+  | { t: "figure"; x: number; y: number; h: number; label?: string; pose?: "stand" | "walk" | "run" | "point" | "cheer" | "sit" | "fall"; face?: "left" | "right" | "front" }
+  | { t: "head"; x: number; y: number; r: number; label?: string; mood?: "happy" | "sad" | "surprised" | "neutral" | "angry" | "scared" }
+  | { t: "box"; x: number; y: number; w: number; h: number; label?: string; fill?: SketchFill }
+  | { t: "circle"; x: number; y: number; r: number; label?: string; fill?: SketchFill }
+  | { t: "line" | "arrow"; x1: number; y1: number; x2: number; y2: number }
+  | { t: "text"; x: number; y: number; text: string }
+  | { t: "sun"; x: number; y: number }
+  | { t: "cloud"; x: number; y: number; w: number }
+  | { t: "path"; d: string; fill?: SketchFill };
+export type SketchFill = "none" | "accent" | "mark" | "warm" | "fresh" | "ink";
 
 export interface Scene {
   id: string;
@@ -180,6 +204,19 @@ export interface Storyboard {
   sets: Entry[];
   scenes: Scene[];
   lines: Line[];
+}
+
+/** One exchange with Loranze AI on the Story page, kept in story/chat.json. */
+export interface StoryChatTurn {
+  message: string;
+  at: string;
+  steps: string[];
+  reply: string;
+  /** it changed the board */
+  updated?: boolean;
+  error?: string | null;
+  ms?: number;
+  done?: boolean;
 }
 
 export interface Story {

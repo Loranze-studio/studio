@@ -11,6 +11,7 @@ const home = mkdtempSync(path.join(tmpdir(), "loranze-ideas-"));
 process.env.LORANZE_HOME = home;
 const { cluster, parseGoogleTrends, parseWikipedia, relevance, scoreSignals, short, words } = await import("../src/trends.ts");
 const { appendIdeas, cleanAsk, ideasFrom, plainSay } = await import("../src/ideas.ts");
+const { cleanStory } = await import("../src/story.ts");
 const { listVideoTypes } = await import("../src/projects.ts");
 after(() => rmSync(home, { recursive: true, force: true }));
 
@@ -103,6 +104,12 @@ describe("the AI's ideas", () => {
   it("shows the AI's words as plain text", () => {
     assert.equal(plainSay("I'd make **the bridge** first ([NASA](https://nasa.gov)).\n```loranze-ideas\n{}\n```"), "I'd make the bridge first (NASA).");
     assert.equal(plainSay("Two trends.\n\nSources:\nMichael Caine (OPB)\nRamayana (Gulf News)"), "Two trends.");
+  });
+  it("keeps a long idea whole in the story, as its research", () => {
+    const long = "Title\n\n" + "The facts: x. ".repeat(600);
+    const u = cleanStory({ brief: { research: long, notes: long } });
+    assert.equal(u.brief!.research!.length, Math.min(long.trim().length, 10000));
+    assert.equal(u.brief!.notes!.length, 1500);
   });
   it("no block, or broken JSON: no ideas", () => {
     assert.equal(ideasFrom("Just words.", types), null);

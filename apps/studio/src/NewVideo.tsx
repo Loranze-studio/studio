@@ -100,11 +100,13 @@ export function NewVideo({ onMade, theme }: { onMade: (id: string) => void; them
       onMade(p.id);
     } catch (x) { setErr((x as Error).message); setBusy(false); }
   };
-  /** An idea from Surprise me: its text, its type, and its length (Auto when it's the type's own, else the nearest). */
+  /** An idea from Surprise me: what it is, why it's trending, who's watching; its type; its length (Auto when it's
+   * the type's own, else the nearest). The next step (the story) researches the facts. */
   const takeIdea = (c: IdeaCard) => {
     const t = types?.find((x) => x.id === c.type);
     const near = LENGTHS.filter((l) => l.s).reduce((a, b) => (Math.abs(b.s - c.seconds) < Math.abs(a.s - c.seconds) ? b : a));
-    set({ idea: c.idea, type: t ? t.id : d.type, ...(t ? { frame: t.frame } : {}), length: t && c.seconds === t.length ? 0 : near.s });
+    const text = [c.idea.trim(), c.why && `Why now: ${c.why}`, c.audience && `Who's watching: ${c.audience}`].filter(Boolean).join("\n\n");
+    set({ idea: text, type: t ? t.id : d.type, ...(t ? { frame: t.frame } : {}), length: t && c.seconds === t.length ? 0 : near.s });
     setSurprise(false);
     requestAnimationFrame(() => { box.current?.scrollIntoView({ block: "center", behavior: "smooth" }); box.current?.focus(); });
   };

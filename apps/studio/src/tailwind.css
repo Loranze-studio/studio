@@ -58,3 +58,8 @@
 .dim-cube { transform-style: preserve-3d; transform: rotateX(-24deg) rotateY(-35deg); animation: dim-turn 7s linear infinite; animation-play-state: paused; }
 .dim-card[aria-checked="true"] .dim-cube, .dim-card:hover .dim-cube { animation-play-state: running; }
 @media (prefers-reduced-motion: reduce) { .dim-cube { animation: none; } }
+
+/* Loranze's loading sign: the logo's flower turns inside its tile (LogoMark spin, LoranzeLoading) */
+@keyframes logo-spin { to { transform: rotate(360deg); } }
+.logo-spin { transform-origin: 20px 20px; animation: logo-spin 2.4s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .logo-spin { animation: none; } }
