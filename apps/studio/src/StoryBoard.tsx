@@ -154,6 +154,55 @@ export function useRoughRead(sb: Story["storyboard"]) {
   return { at, play, stop };
 }
 
+type HookVersion = { hook: string; active: boolean; version: boolean; first: StoryShot | null; shots: number; seconds: number };
+
+/** The hooks as versions of the story: each card shows its own first shot. The last tile adds a hook. */
+function HookVersions({ id, story, frame, onPick }: { id: string; story: Story; frame?: string; onPick: (h: string) => void }) {
+  const [list, setList] = useState<HookVersion[]>([]);
+  const [adding, setAdding] = useState(false);
+  const [words, setWords] = useState("");
+  useEffect(() => { api.hookVersions(id).then(setList).catch(() => {}); }, [id, story]);
+  const names = Object.fromEntries(story.storyboard.cast.map((c) => [c.id, c.name]));
+  const add = () => { const h = words.trim(); if (!h) return; setWords(""); setAdding(false); onPick(h); };
+  const aiOne = () => { setAdding(false); api.storyAi(id, "Write one new hook, different from the ones we have: add it to `hooks` (send the hooks we have plus the new one). Don't change anything else, not even the chosen hook.").catch(() => {}); };
+  return (
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
+      {list.map((v, i) => (
+        <motion.button key={v.hook} type="button" onClick={() => onPick(v.hook)} aria-pressed={v.active}
+          initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0, transition: { ...SPRING.soft, delay: i * 0.05 } }} whileHover={{ y: -3 }} whileTap={{ scale: 0.98 }}
+          className={`relative flex cursor-pointer flex-col gap-2 overflow-hidden rounded-2xl border-0 bg-panel p-2.5 text-left font-sans text-[12.5px] leading-snug shadow-raise transition-colors ${v.active ? "text-mark-text" : "text-ink"}`}>
+          {v.active && <motion.span layoutId="chosen-hook" transition={SPRING.snappy} className="absolute inset-0 bg-mark" aria-hidden="true" />}
+          <span className="relative">
+            {v.first ? <Sketch shapes={v.first.sketch?.length ? v.first.sketch : roughSketch(v.first, names)} frame={frame && frameRatio(frame) < 1 ? "4:3" : frame} w={400} faint={!v.version && !v.active} className="h-auto w-full border border-solid border-line" />
+              : <span className="grid aspect-[4/3] w-full place-items-center rounded-lg border border-dashed border-line text-[11.5px] text-muted">No version yet: choose it to make one</span>}
+          </span>
+          <span className="relative flex items-center gap-1.5 text-[10.5px] font-bold tracking-wide uppercase opacity-75">
+            {v.active ? "Active" : `Hook ${i + 1}`}<span className="flex-1" />{v.version && <span className="font-semibold tracking-normal normal-case">{v.shots} shots · {v.seconds} s</span>}
+          </span>
+          <span className="relative line-clamp-4">{v.hook}</span>
+        </motion.button>
+      ))}
+      {adding ? (
+        <div className="flex flex-col gap-2 rounded-2xl bg-panel p-3 shadow-raise">
+          <textarea autoFocus value={words} onChange={(e) => setWords(e.target.value)} rows={4} placeholder="What we see in the first 2 seconds, and the first words"
+            onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); add(); } if (e.key === "Escape") setAdding(false); }}
+            className="box-border w-full resize-none rounded-xl border border-solid border-line bg-panel px-3 py-2 font-sans text-[13px] text-ink focus:outline-2 focus:outline-accent/45" />
+          <div className="flex flex-wrap items-center gap-2">
+            <button className="btn" disabled={!words.trim()} onClick={add} title="A new version: the story as it is, its opening reworked for this hook">Add and try it</button>
+            <button className="btn ghost" onClick={aiOne}>Loranze AI writes one</button>
+            <button className="linkish text-[12px]" onClick={() => setAdding(false)}>Cancel</button>
+          </div>
+        </div>
+      ) : (
+        <motion.button type="button" layout onClick={() => setAdding(true)} whileTap={{ scale: 0.97 }}
+          className="grid min-h-40 cursor-pointer place-items-center rounded-2xl border-2 border-dashed border-line bg-transparent font-sans text-[13px] text-muted hover:border-accent hover:text-ink">
+          <span className="flex flex-col items-center gap-1"><span className="text-[22px] leading-none">+</span>Add a hook</span>
+        </motion.button>
+      )}
+    </div>
+  );
+}
+
 /** One storyboard panel: the sketch, then what happens, the camera, the words and the sound. */
 function Panel({ sh, n, hook, frame, names, lines, all, onSave, onMove, onRemove, saying }: {
   sh: StoryShot; n: number; hook: boolean; saying?: string | null; frame?: string; names: Record<string, string>; lines: Record<string, Line>; all: string[];
@@ -206,6 +255,7 @@ export function StoryBoard({ id, title, frame }: { id: string; title: string; fr
   const { story, save, undo, err, setErr } = useStory(id);
   const [scrolled, setScrolled] = useState(false);
   const [showIdea, setShowIdea] = useState(false);
+  const [hookNote, setHookNote] = useState<string | null>(null);
   const rough = useRoughRead(story?.storyboard ?? { cast: [], sets: [], scenes: [], lines: [] });
   if (!story) return <div className="board"><p className="muted">{err ?? "Opening the story…"}</p></div>;
   if (story.brief.step === "topic") return <TopicBoard id={id} story={story} save={save} undo={undo} err={err} setErr={setErr} />;
@@ -239,6 +289,14 @@ export function StoryBoard({ id, title, frame }: { id: string; title: string; fr
     scenes: sb.scenes.map((sc) => ({ ...sc, shots: sc.shots.map((sh) => ({ ...sh, lines: sh.lines.filter((x) => x !== lid) })) })),
     lines: sb.lines.filter((l) => l.id !== lid),
   });
+  /** A new hook changes the opening: Loranze AI reworks shot 1 (and what leads out of it) to match, keeping the rest. */
+  const pickHook = (h: string) => {
+    if (!h.trim() || h === brief.hook) return;
+    setHookNote(null);
+    api.chooseHook(id, h)
+      .then((r) => setHookNote(r.restored ? "Brought back this hook's own storyboard." : r.reworking ? "A new version for this hook: Loranze AI is reworking its opening (see the left)." : null))
+      .catch((x) => setErr((x as Error).message));
+  };
   const toShot = (sid: string) => document.getElementById(`panel-${sid}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
   const over = brief.seconds ? total - brief.seconds : 0;
   let n = 0;
@@ -297,20 +355,14 @@ export function StoryBoard({ id, title, frame }: { id: string; title: string; fr
           <p className="m-0 max-w-md text-[13.5px] text-muted">Press <strong className="text-ink">Draft the whole story</strong> on the left. Loranze AI writes three hooks, the script and every shot, sketches each one and gives it its sound. Then you direct.</p>
         </motion.div>
       ) : <>
-        <H aside="The first 2 seconds decide whether people keep watching. Shot 1 shows it.">The hook</H>
-        {!!brief.hooks.length && (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3">
-            {brief.hooks.map((h, i) => (
-              <motion.button key={i} type="button" onClick={() => save({ hook: h })} aria-pressed={h === brief.hook}
-                initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0, transition: { ...SPRING.soft, delay: i * 0.05 } }} whileHover={{ y: -3 }} whileTap={{ scale: 0.98 }}
-                className={`relative cursor-pointer overflow-hidden rounded-2xl border-0 bg-panel p-3.5 text-left font-sans text-[13px] leading-snug shadow-raise transition-colors ${h === brief.hook ? "text-mark-text" : "text-ink"}`}>
-                {h === brief.hook && <motion.span layoutId="chosen-hook" transition={SPRING.snappy} className="absolute inset-0 bg-mark" aria-hidden="true" />}
-                <span className="relative mb-1 block text-[11px] font-bold tracking-wide uppercase opacity-70">{h === brief.hook ? "Chosen" : `Hook ${i + 1}`}</span><span className="relative">{h}</span>
-              </motion.button>
-            ))}
-          </div>
-        )}
-        <Field multi value={brief.hook} className={`${ed} mt-2 text-[13px]`} placeholder={brief.hooks.length ? "Pick one above, or write your own" : "Write the hook, or ask Loranze AI for three"} onSave={(v) => save({ hook: v })} />
+        <H aside="Each hook is its own version of the storyboard. Choose one and every change goes to it; choose another and its version comes back.">Hooks</H>
+        {hookNote && <motion.p initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="m-0 mb-2 text-[12.5px] text-fresh">✓ {hookNote}</motion.p>}
+        <HookVersions id={id} story={story} frame={frame} onPick={pickHook} />
+        <label className="mt-3 flex flex-col gap-0.5 text-[11px] font-bold tracking-wide text-muted uppercase" title="Change the words of the active hook: the same version, its opening reworked to match">
+          The active hook's words
+          <Field multi value={brief.hook} className={`${ed} text-[13px] font-normal tracking-normal normal-case`} placeholder="Pick a hook above, or add one"
+            onSave={(v) => { if (v.trim() && v !== brief.hook) { setHookNote(null); api.chooseHook(id, v, brief.hook).then(() => setHookNote("The hook is changed: Loranze AI is reworking its opening.")).catch((x) => setErr((x as Error).message)); } }} />
+        </label>
 
         <H aside="Click a shot to find its panel.">Sound and timing</H>
         <SoundStrip sb={sb} onShot={toShot} />

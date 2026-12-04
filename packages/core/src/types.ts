@@ -209,6 +209,8 @@ export interface Storyboard {
 /** One exchange with Loranze AI on the Story page, kept in story/chat.json. */
 export interface StoryChatTurn {
   message: string;
+  /** the hook that was active: each hook is a version of the story with its own conversation */
+  hook?: string;
   at: string;
   steps: string[];
   reply: string;

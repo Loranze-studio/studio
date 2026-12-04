@@ -12,6 +12,7 @@ const home = mkdtempSync(path.join(tmpdir(), "loranze-story-"));
 process.env.LORANZE_HOME = home;
 const core = await import("../src/index.ts");
 const { writeStage } = await import("../src/projects.ts");
+const { chooseHook, hookVersions, readStoryChat } = await import("../src/story.ts");
 const { chooseTopic, cleanStory, createProject, useTopic, followAll, parseStoryBlock, projectPath, readProject, readStory, setStage, stageStatus,
   storyAiStart, storyUndo, withoutBlock, writeStory } = core;
 after(() => rmSync(home, { recursive: true, force: true }));
@@ -191,6 +192,44 @@ let input = ""; process.stdin.on("data", (d) => (input += d)); process.stdin.on(
     return { ev, steps, args, input };
   };
   const sys = (args: string[]) => args[args.indexOf("--append-system-prompt") + 1];
+
+  it("each hook keeps its own opening: a new hook is reworked, going back brings the old one back without the AI", async () => {
+    const shot = (what: string) => ({ storyboard: { scenes: [{ id: "s1", shots: [{ id: "s1-01", seconds: 3, what, lines: ["n1"] }] }], lines: [{ id: "n1", who: "narrator", text: what }] } });
+    const p = createProject({ title: "Hooks" }).id;
+    writeStory(p, { brief: { topic: "Hooks" }, step: "story", hooks: ["A", "B"], hook: "A", ...shot("Opening for A") });
+    const done = new Promise<void>((res) => { const stop = followAll((ev) => { if (ev.type === "story-ai" && ev.project === p && (ev.phase === "done" || ev.phase === "error")) { stop(); res(); } }); });
+    fake("Reworked.\n```loranze-story\n" + JSON.stringify(shot("Opening for B")) + "\n```");
+    const b = await chooseHook(p, { hook: "B" });
+    assert.deepEqual([b.restored, b.reworking], [false, true]);
+    await done;
+    assert.equal(readStory(p).storyboard.scenes[0]!.shots[0]!.what, "Opening for B");
+    const back = await chooseHook(p, { hook: "A" });
+    assert.deepEqual([back.restored, back.reworking], [true, false]);
+    assert.equal(readStory(p).brief.hook, "A");
+    assert.equal(readStory(p).storyboard.scenes[0]!.shots[0]!.what, "Opening for A");
+    const again = await chooseHook(p, { hook: "B" });   // and B's own version is kept too
+    assert.equal(again.restored, true);
+    assert.equal(readStory(p).storyboard.scenes[0]!.shots[0]!.what, "Opening for B");
+  });
+
+  it("editing the active hook changes that same version; new hooks from the AI keep the ones that have versions", async () => {
+    const shot = (what: string) => ({ storyboard: { scenes: [{ id: "s1", shots: [{ id: "s1-01", seconds: 3, what, lines: [] }] }], lines: [] } });
+    const p = createProject({ title: "Edit hooks" }).id;
+    writeStory(p, { brief: { topic: "x" }, step: "story", hooks: ["A", "B"], hook: "A", ...shot("Opening for A") });
+    const done = new Promise<void>((res) => { const stop = followAll((ev) => { if (ev.type === "story-ai" && ev.project === p && (ev.phase === "done" || ev.phase === "error")) { stop(); res(); } }); });
+    fake("Reworked.\n```loranze-story\n" + JSON.stringify(shot("Opening for A2")) + "\n```");
+    const r = await chooseHook(p, { hook: "A2", from: "A" });
+    assert.equal(r.reworking, true);
+    await done;
+    assert.deepEqual(readStory(p).brief.hooks, ["A2", "B"]);
+    assert.deepEqual(hookVersions(p).map((v) => [v.hook, v.active, v.version]), [["A2", true, true], ["B", false, false]]);
+    assert.equal(hookVersions(p)[0]!.first!.what, "Opening for A2");
+    // three new hooks from the AI: A2 (it has a version) stays, B (no version) makes way
+    writeStory(p, { hooks: ["C", "D", "E"] }, { by: "ai" });
+    assert.deepEqual(readStory(p).brief.hooks, ["A2", "C", "D", "E"]);
+    // the conversation remembers which hook it was under
+    assert.equal(readStoryChat(p).at(-1)!.hook, "A2");
+  });
 
   it("on the topic step: web search only, and topic cards on the board", async () => {
     const block = "```loranze-story\n" + JSON.stringify({ topics: [{ title: "The bank tunnel", angle: "He got stuck.", scores: { hook: 5, style: 4, demand: 4 } }] }) + "\n```";

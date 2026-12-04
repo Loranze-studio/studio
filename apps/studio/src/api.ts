@@ -1,6 +1,6 @@
 // The local Loranze service (packages/core/src/server.ts). The token rides along as a cookie or the app's header.
 // Every call answers with the type the core sends (packages/core/src/types.ts).
-import type { ActivityPage, IdeasAsk, IdeasRun, AnimateState, CastState, Connections, DashboardProject, LogName, LogTail, Look, Manifest, ManifestObject, Project, ProjectSummary, RenderEngine, RenderQuality, Production, RenderState, SetsState, ShotStatus, Stage, StageState, Story, StoryChange, StoryChatTurn, StyleCard, ThemeMode, VideoOptions, View, Voice, VoiceState, TypeReport, VideoType } from "@loranze/core/types";
+import type { ActivityPage, IdeasAsk, IdeasRun, AnimateState, CastState, Connections, DashboardProject, LogName, LogTail, Look, Manifest, ManifestObject, Project, ProjectSummary, RenderEngine, RenderQuality, Production, RenderState, SetsState, ShotStatus, Stage, StageState, Story, StoryChange, StoryChatTurn, StoryShot, StyleCard, ThemeMode, VideoOptions, View, Voice, VoiceState, TypeReport, VideoType } from "@loranze/core/types";
 
 async function call<T>(method: "GET" | "POST", url: string, body?: object): Promise<T> {
   const res = await fetch(url, { method, headers: body ? { "content-type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
@@ -62,6 +62,8 @@ export const api = {
   writeStory: (p: string, update: StoryChange) => call<Story>("POST", `/api/projects/${p}/story`, update),
   chooseTopic: (p: string, id: string) => call<Story>("POST", `/api/projects/${p}/story/topic`, { id }),
   draftStory: (p: string) => call<Started>("POST", `/api/projects/${p}/story/draft`),
+  chooseHook: (p: string, hook: string, from?: string) => call<{ story: Story; restored: boolean; reworking: boolean }>("POST", `/api/projects/${p}/story/hook`, { hook, from }),
+  hookVersions: (p: string) => call<{ hook: string; active: boolean; version: boolean; first: StoryShot | null; shots: number; seconds: number }[]>("GET", `/api/projects/${p}/story/hooks`),
   kickoffStory: (p: string) => call<{ started: boolean }>("POST", `/api/projects/${p}/story/kickoff`),
   say: (text: string, who: string, speakers: string[]) => call<{ said: boolean }>("POST", "/api/say", { text, who, speakers }),
   sayStop: () => call<{ stopped: boolean }>("POST", "/api/say/stop"),

@@ -40,7 +40,7 @@ export function Sketch({ shapes, frame, w = 220, faint = false, className = "" }
   const X = (x: number) => (x / 100) * W, Y = (y: number) => (y / 100) * H, S = Math.min(W, H) / 100;
   const ink = "var(--ink)", stroke = { stroke: ink, strokeWidth: 0.9 * S, fill: "none", strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   const fillOf = (f?: SketchFill) => (f && f !== "none" ? `url(#${uid}-h-${f})` : "none");
-  const label = (x: number, y: number, t?: string) => t ? <text x={X(x)} y={y} fontSize={4.2 * S} textAnchor="middle" fill={ink} opacity={0.75} style={{ fontFamily: "var(--font-sans)" }}>{t}</text> : null;
+  const label = (x: number, y: number, t?: string) => t ? <text x={Math.max(2 * S + t.length * 1.3 * S, Math.min(W - 2 * S - t.length * 1.3 * S, X(x)))} y={y} fontSize={4.2 * S} textAnchor="middle" fill={ink} opacity={0.75} style={{ fontFamily: "var(--font-sans)" }}>{t}</text> : null;
 
   const draw = (s: SketchShape, i: number) => {
     switch (s.t) {
@@ -94,7 +94,13 @@ export function Sketch({ shapes, frame, w = 220, faint = false, className = "" }
         const x1 = X(s.x1), y1 = Y(s.y1), x2 = X(s.x2), y2 = Y(s.y2), a = Math.atan2(y2 - y1, x2 - x1), k = 3.2 * S;
         return <path key={i} d={`M${x1} ${y1} L${x2} ${y2} M${x2 - k * Math.cos(a - 0.5)} ${y2 - k * Math.sin(a - 0.5)} L${x2} ${y2} L${x2 - k * Math.cos(a + 0.5)} ${y2 - k * Math.sin(a + 0.5)}`} {...stroke} stroke="var(--accent)" strokeWidth={1.1 * S} />;
       }
-      case "text": return <text key={i} x={X(s.x)} y={Y(s.y)} fontSize={5.5 * S} fontWeight={700} textAnchor="middle" fill={ink} style={{ fontFamily: "var(--font-sans)" }}>{s.text}</text>;
+      case "text": {
+        // words on screen always fit the frame: squeezed if too long, moved in if they'd run off an edge
+        const size = 5.5 * S, want = s.text.length * size * 0.6, w = Math.min(want, W - 4 * S);
+        const x = Math.max(2 * S + w / 2, Math.min(W - 2 * S - w / 2, X(s.x)));
+        return <text key={i} x={x} y={Math.max(size, Math.min(H - 2 * S, Y(s.y)))} fontSize={size} fontWeight={700} textAnchor="middle" fill={ink}
+          {...(want > w ? { textLength: w, lengthAdjust: "spacingAndGlyphs" } : {})} style={{ fontFamily: "var(--font-sans)" }}>{s.text}</text>;
+      }
       case "sun": { const x = X(s.x), y = Y(s.y), r = 5 * S; return <g key={i}><circle cx={x} cy={y} r={r} {...stroke} fill={`url(#${uid}-h-mark)`} />{[0, 1, 2, 3, 4, 5, 6, 7].map((k) => { const a = (k * Math.PI) / 4; return <line key={k} x1={x + Math.cos(a) * r * 1.4} y1={y + Math.sin(a) * r * 1.4} x2={x + Math.cos(a) * r * 1.9} y2={y + Math.sin(a) * r * 1.9} {...stroke} />; })}</g>; }
       case "cloud": { const x = X(s.x), y = Y(s.y), w = (s.w / 100) * W, r = w / 4; return <path key={i} d={`M${x - w / 2} ${y} a${r} ${r} 0 0 1 ${r * 1.2} ${-r * 0.8} a${r * 1.1} ${r * 1.1} 0 0 1 ${r * 1.8} ${-r * 0.2} a${r} ${r} 0 0 1 ${r} ${r} Z`} {...stroke} />; }
       case "path": return <path key={i} d={s.d} transform={`scale(${W / 100} ${H / 100})`} {...stroke} strokeWidth={(0.9 * S * 200) / (W + H)} fill={fillOf(s.fill)} />;

@@ -15,7 +15,7 @@ import { typeReport } from "./videotypes.ts";
 import { ideasDefaults, latestIdeas, moreIdeas, startIdeas, stopIdeas } from "./ideas.ts";
 import { prepareBlenderMcp } from "@loranze/agent";
 import { sayLine, stopSay } from "./rough.ts";
-import { draftStory, kickoffStory, readStory, readStoryChat, useTopic, setStage, stageStatus, storyAiStart, storyAiStop, storyUndo, writeStory } from "./story.ts";
+import { chooseHook, draftStory, hookVersions, kickoffStory, readStory, readStoryChat, useTopic, setStage, stageStatus, storyAiStart, storyAiStop, storyUndo, writeStory } from "./story.ts";
 import { acceptNewer, answerPending, castAiStart, castAiStop, changeLook, libraryThumb, readCast, selectCharacter, showSelected, thumbFile, useFromLibrary } from "./characters.ts";
 import { animateAll, animateShot, makeShot, makeShots, openShot, readAnimate, stopAnimateAll } from "./animate.ts";
 import { buildSet, keepSetHere, librarySetThumb, readSets, selectSet, setThumb, showSelectedSet, useSet } from "./sets.ts";
@@ -129,6 +129,8 @@ const routes: Route[] = [
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/story\/undo$/, ([p]) => storyUndo(p)],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/story\/topic$/, ([p], b) => useTopic(p, b.id)],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/story\/draft$/, ([p]) => draftStory(p)],
+  ["GET", /^\/api\/projects\/([a-z0-9-]+)\/story\/hooks$/, ([p]) => hookVersions(p)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/story\/hook$/, ([p], b) => chooseHook(p, b)],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/story\/kickoff$/, ([p]) => kickoffStory(p)],
   ["POST", /^\/api\/say$/, (_m, b) => sayLine(b)],
   ["POST", /^\/api\/say\/stop$/, () => stopSay()],

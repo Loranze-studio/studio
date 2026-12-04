@@ -120,6 +120,8 @@ export function StoryChat({ project }: { project: string }) {
   const [turns, setTurns] = useState<StoryChatTurn[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const { story } = useStory(project);
+  const hookNow = useRef<string | undefined>(undefined);
+  hookNow.current = story?.brief.hook || undefined;
   const step = story?.brief.step ?? "story";
   const empty = !story?.storyboard.scenes.length && !story?.storyboard.lines.length;
   const box = useRef<HTMLDivElement>(null);
@@ -134,7 +136,7 @@ export function StoryChat({ project }: { project: string }) {
     return onEvent((ev) => {
       if (ev.type !== "story-ai" || ev.project !== project) return;
       setTurns((ts) => {
-        if (ev.phase === "start") return ts.at(-1)?.message === ev.message && !ts.at(-1)!.done ? ts : [...ts, { message: ev.message, at: new Date().toISOString(), steps: [], reply: "" }];
+        if (ev.phase === "start") return ts.at(-1)?.message === ev.message && !ts.at(-1)!.done ? ts : [...ts, { message: ev.message, at: new Date().toISOString(), steps: [], reply: "", hook: hookNow.current }];
         const t = ts.at(-1);
         if (!t) return ts;
         const up = (patch: Partial<StoryChatTurn>) => [...ts.slice(0, -1), { ...t, ...patch }];
@@ -160,7 +162,7 @@ export function StoryChat({ project }: { project: string }) {
     message = message.trim();
     if (!message || working) return;
     setErr(null);
-    setTurns((ts) => [...ts, { message, at: new Date().toISOString(), steps: [], reply: "" }]);
+    setTurns((ts) => [...ts, { message, at: new Date().toISOString(), steps: [], reply: "", hook: hookNow.current }]);
     setText("");
     try { await api.storyAi(project, message); }
     catch (x) { setTurns((ts) => [...ts.slice(0, -1), { ...ts.at(-1)!, error: (x as Error).message, done: true }]); }
@@ -191,7 +193,12 @@ export function StoryChat({ project }: { project: string }) {
         <div ref={box} onScroll={(e) => { const el = e.currentTarget; setAway(el.scrollHeight - el.scrollTop - el.clientHeight > 60); }}
           className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <Bubble>{hello}</Bubble>
-          {turns.map((t, i) => (
+          {story?.brief.hook && turns.some((t) => t.hook && t.hook !== story.brief.hook) && (
+            <p className="m-0 self-center rounded-full bg-mark/60 px-3 py-1 text-center text-[11.5px] text-mark-text" title={story.brief.hook}>
+              The conversation for the active hook · <span className="font-semibold">“{story.brief.hook.slice(0, 40)}{story.brief.hook.length > 40 ? "…" : ""}”</span>
+            </p>
+          )}
+          {turns.map((t, i) => (!t.hook || !story?.brief.hook || t.hook === story.brief.hook || (!t.done && i === turns.length - 1)) && (
             <motion.div key={i} className="flex flex-col gap-2.5" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0, transition: SPRING.soft }}>
               <Bubble you>{t.message}</Bubble>
               <Steps t={t} live={!t.done && i === turns.length - 1} onStop={stop} />

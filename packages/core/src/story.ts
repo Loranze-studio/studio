@@ -5,6 +5,7 @@
 // board. The AI has no other tools here. It answers in words plus a
 // `loranze-story` block, which Loranze checks and writes. Every change (the AI's or the user's) is snapshotted first,
 // so the Story has its own undo. And the stage bar's ticks: what each stage still needs.
+import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { runTurn, type Turn, type TurnEvent } from "@loranze/agent";
@@ -105,8 +106,13 @@ export function writeStory(p: string, update: unknown, { by = "user" }: { by?: s
   const now = readStory(p);
   const clean = cleanStory(update, { cast: now.storyboard.cast });
   const brief: Brief = { ...now.brief, ...clean.brief };
-  if (clean.hooks) brief.hooks = clean.hooks;
+  if (clean.hooks) {
+    // hooks with their own version of the story stay (they're storyboards of their own); new ones are added
+    const kept = by !== "ai" ? [] : now.brief.hooks.filter((h) => !clean.hooks!.includes(h) && (h === now.brief.hook || existsSync(hookFile(p, h))));
+    brief.hooks = [...kept, ...clean.hooks].slice(-10);
+  }
   if (clean.hook !== undefined) brief.hook = clean.hook;
+  if (brief.hook && !brief.hooks.includes(brief.hook)) brief.hooks = [...brief.hooks, brief.hook].slice(-10);
   if (clean.topics) {
     const starred = new Set(now.brief.topics.filter((t) => t.starred).map((t) => t.id));
     brief.topics = clean.topics.map((t) => ({ ...t, starred: t.starred ?? starred.has(t.id) }));
@@ -123,6 +129,11 @@ export function writeStory(p: string, update: unknown, { by = "user" }: { by?: s
   snapshot(p);
   writeJson(path.join(storyDir(p), "brief.json"), brief);
   writeJson(path.join(storyDir(p), "storyboard.json"), storyboard);
+  // the active hook's version is always the story as it is: every change lands on that hook
+  if (brief.hook.trim() && (storyboard.scenes.length || storyboard.lines.length)) {
+    mkdirSync(hooksDir(p), { recursive: true });
+    writeJson(hookFile(p, brief.hook), { hook: brief.hook, at: new Date().toISOString(), storyboard });
+  }
   writeReadable(p, brief, storyboard);
   const out = readStory(p);
   broadcast({ type: "story", project: p, by, story: out, stages: stageStatus(p), title: readProject(p).title });
@@ -176,6 +187,56 @@ export async function kickoffStory(p: string): Promise<{ started: boolean }> {
   if (brief.step === "topic") writeStory(p, { step: "story" });
   await storyAiStart(p, { message: KICKOFF, say: "Get to know the topic, then draft the story" });
   return { started: true };
+}
+
+// ---------- hooks: each one keeps its own version of the story ----------
+
+/** story/hooks/<key>.json: the storyboard as it was with that hook, so going back to a hook brings its version back. */
+const hooksDir = (p: string) => path.join(storyDir(p), "hooks");
+const hookKey = (h: string) => createHash("sha1").update(h.trim()).digest("hex").slice(0, 12);
+const hookFile = (p: string, h: string) => path.join(hooksDir(p), `${hookKey(h)}.json`);
+const REWORK = (hook: string) => `The hook is now: “${hook}”. Rework the opening so it matches: shot 1 (what we see, the camera, its sketch, ` +
+  "its sound) and its line, and the next shot or two only as much as needed so it flows on. Keep everything else as it is, " +
+  "and keep the length. Don't change the hook or the list of hooks.";
+
+/**
+ * Hooks are versions of the story, each with its own opening. `hook` alone: make it the active one (one chosen
+ * before brings its version back, no AI; a new one starts from the story as it is, and Loranze AI reworks the
+ * opening). With `from` (the active hook): its words changed; the same version, its opening reworked to match.
+ */
+export async function chooseHook(p: string, b: { hook?: unknown; from?: unknown }): Promise<{ story: Story; restored: boolean; reworking: boolean }> {
+  const hook = text(b.hook, 600), from = typeof b.from === "string" ? b.from : null;
+  if (!hook) throw new Error("Which hook?");
+  if (running.has(p)) throw new Error("Loranze AI is still working on the story: wait for it, or press Stop, then change the hook.");
+  const now = readStory(p);
+  if (hook === now.brief.hook) return { story: now, restored: false, reworking: false };
+  // the active hook's version, as it is (a story from before versions has none yet)
+  if (now.brief.hook.trim() && (now.storyboard.scenes.length || now.storyboard.lines.length) && from !== now.brief.hook) {
+    mkdirSync(hooksDir(p), { recursive: true });
+    writeJson(hookFile(p, now.brief.hook), { hook: now.brief.hook, at: new Date().toISOString(), storyboard: now.storyboard });
+  }
+  let story: Story;
+  if (from && from === now.brief.hook) {
+    rmSync(hookFile(p, from), { force: true });
+    story = writeStory(p, { hook, hooks: now.brief.hooks.map((h) => (h === from ? hook : h)) }, { by: "hook" });
+  } else {
+    const kept = readJson<{ storyboard?: unknown } | null>(hookFile(p, hook), null);
+    if (kept?.storyboard) return { story: writeStory(p, { hook, storyboard: kept.storyboard }, { by: "hook" }), restored: true, reworking: false };
+    story = writeStory(p, { hook }, { by: "hook" });
+  }
+  if (!story.storyboard.scenes.length) return { story, restored: false, reworking: false };
+  await storyAiStart(p, { message: REWORK(hook), say: `${from ? "Changed the hook" : "New hook"}: “${hook.slice(0, 120)}”` });
+  return { story, restored: false, reworking: true };
+}
+
+/** The hooks as versions: each one's first shot (to show it), its length, and which is active. */
+export function hookVersions(p: string) {
+  const { brief, storyboard } = readStory(p);
+  return brief.hooks.map((hook) => {
+    const sb = hook === brief.hook ? storyboard : readJson<{ storyboard?: Storyboard } | null>(hookFile(p, hook), null)?.storyboard;
+    const shots = sb?.scenes.flatMap((sc) => sc.shots) ?? [];
+    return { hook, active: hook === brief.hook, version: !!sb, first: shots[0] ?? null, shots: shots.length, seconds: Math.round(shots.reduce((t, x) => t + x.seconds, 0)) };
+  });
 }
 
 /** Draft (or redraft) the whole story from the brief. */
@@ -494,7 +555,7 @@ export async function storyAiStart(p: string, { message, say = null }: { message
   const turn: { run: Turn | null } = { run: null };
   running.set(p, turn);
   const shown = say ? text(say, 200) : msg;
-  chat(p, (t) => t.push({ message: shown, at: new Date().toISOString(), steps: [], reply: "" }));
+  chat(p, (t) => t.push({ message: shown, at: new Date().toISOString(), steps: [], reply: "", ...(brief.hook ? { hook: brief.hook } : {}) }));
   broadcast({ type: "story-ai", project: p, phase: "start", message: shown });
   try {
     turn.run = runTurn({
