@@ -706,4 +706,79 @@ export type StudioEvent =
   | (ShotEvent & { project: string; shot: string })
   | ProjectEvent
   | { type: "open"; project: string | null; shot: string | null; overview?: boolean }
-  | { type: "theme"; mode: ThemeMode };
+  | { type: "theme"; mode: ThemeMode }
+  | { type: "ideas"; run: IdeasRun };
+
+// ---------- ideas: "Surprise me" (trends → topics, before a project exists) ----------
+
+/** Where trend signals come from (packages/core/src/trends.ts). */
+export type TrendSourceId = "youtube" | "google-trends" | "wikipedia" | "hacker-news";
+/** One thing that did well: a video, a search, an article, a post, with its number. */
+export interface TrendSignal {
+  source: TrendSourceId;
+  title: string;
+  url: string;
+  /** ISO date, when the source gives one */
+  published?: string;
+  /** views, searches, reads or points */
+  metric: number;
+  /** the number in words: "8.5M views this month" */
+  label: string;
+  /** a channel, a news headline… */
+  note?: string;
+  /** 0..1 within its own source, after freshness and relevance */
+  score: number;
+}
+/** The same story seen in one or more sources. */
+export interface TrendCluster { id: string; title: string; score: number; sources: TrendSourceId[]; signals: TrendSignal[] }
+export type SourceState = "waiting" | "running" | "done" | "skipped" | "failed";
+export interface SourceStatus { id: TrendSourceId; name: string; state: SourceState; count?: number; ms?: number; note?: string }
+
+/** What the user said they're after. Everything is optional except the region. */
+export interface IdeasAsk {
+  /** a video type (formats/<id>), or null: any */
+  type: string | null;
+  audience: string | null;
+  direction: string;
+  platforms: string[];
+  /** two-letter country code */
+  region: string;
+}
+export interface IdeaCard {
+  id: string;
+  title: string;
+  /** the catch: the one surprising question or fact */
+  angle: string;
+  /** what goes in the new-project form's idea box */
+  idea: string;
+  type: string;
+  seconds: number;
+  audience: string;
+  /** why now: the evidence in a sentence */
+  why: string;
+  scores: { hook: number; fit: number; demand: number };
+  evidence: { source: string; label: string; url: string }[];
+}
+export type IdeasPhase = "sources" | "thinking" | "done" | "error" | "stopped";
+/** One "Surprise me" run: ~/Loranze/ideas/<id>/run.json */
+export interface IdeasRun {
+  id: string;
+  created: string;
+  ask: IdeasAsk;
+  phase: IdeasPhase;
+  sources: SourceStatus[];
+  /** how many clusters went to the AI */
+  clusters: number;
+  /** the AI's steps, in words */
+  steps: string[];
+  ideas: IdeaCard[];
+  /** the AI's words after its ideas (the last turn's) */
+  say: string;
+  /** the conversation: what the user asked each time, and what Loranze AI said back */
+  log: { you: string; ai?: string; at: string; steps?: string[]; ms?: number }[];
+  /** the strongest trends the AI was given, for the research log */
+  top?: { title: string; source: string; label: string; url: string; also: number }[];
+  error?: string;
+  /** every AI turn of this run, added up */
+  spent: { usd: number; ms: number; input: number; output: number; turns: number };
+}

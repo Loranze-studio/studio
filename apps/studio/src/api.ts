@@ -1,6 +1,6 @@
 // The local Loranze service (packages/core/src/server.ts). The token rides along as a cookie or the app's header.
 // Every call answers with the type the core sends (packages/core/src/types.ts).
-import type { ActivityPage, AnimateState, CastState, Connections, DashboardProject, LogName, LogTail, Look, Manifest, ManifestObject, Project, ProjectSummary, RenderEngine, RenderQuality, Production, RenderState, SetsState, ShotStatus, Stage, StageState, Story, StoryChange, StyleCard, ThemeMode, VideoOptions, View, Voice, VoiceState, TypeReport, VideoType } from "@loranze/core/types";
+import type { ActivityPage, IdeasAsk, IdeasRun, AnimateState, CastState, Connections, DashboardProject, LogName, LogTail, Look, Manifest, ManifestObject, Project, ProjectSummary, RenderEngine, RenderQuality, Production, RenderState, SetsState, ShotStatus, Stage, StageState, Story, StoryChange, StyleCard, ThemeMode, VideoOptions, View, Voice, VoiceState, TypeReport, VideoType } from "@loranze/core/types";
 
 async function call<T>(method: "GET" | "POST", url: string, body?: object): Promise<T> {
   const res = await fetch(url, { method, headers: body ? { "content-type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
@@ -34,6 +34,11 @@ export const api = {
   formats: () => call<VideoType[]>("GET", "/api/formats"),
   typeReport: (p: string) => call<TypeReport>("GET", `/api/projects/${p}/type`),
   styles: () => call<StyleCard[]>("GET", "/api/styles"),
+  ideas: () => call<{ run: IdeasRun | null; region: string }>("GET", "/api/ideas"),
+  startIdeas: (ask: Partial<IdeasAsk>) => call<IdeasRun>("POST", "/api/ideas", { ask }),
+  moreIdeas: (id: string, message: string) => call<IdeasRun>("POST", `/api/ideas/${id}/more`, { message }),
+  addIdeas: (id: string, n = 5) => call<IdeasRun>("POST", `/api/ideas/${id}/more`, { add: n }),
+  stopIdeas: (id: string) => call<{ ok: boolean }>("POST", `/api/ideas/${id}/stop`),
   project: (p: string) => call<Project & { stages: StageState[] }>("GET", `/api/projects/${p}`),
   importShot: (p: string, from: string, id?: string) => call<{ shot: string }>("POST", `/api/projects/${p}/shots`, { from, id }),
   status: (p: string, s: string) => call<ShotStatus>("GET", shot(p, s)),

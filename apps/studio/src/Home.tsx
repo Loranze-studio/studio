@@ -1,4 +1,4 @@
-// The home page, in two columns. Left: Loranze's name and the way round the page; the theme top right. Right: a new video
+// The home page, in two columns. Left: Loranze's name and the way round the page; the theme top right. Right: a new project
 // (NewVideo.tsx) or, from the left menu, every project as a card (a picture, its stages, what runs in it), newest first. A card opens
 // the project on its overview.
 import { useEffect, useState } from "react";
@@ -98,7 +98,7 @@ export function Home({ onOpen, theme }: { onOpen: (id: string, overview: boolean
       <aside className="sticky top-0 flex h-screen flex-col gap-[22px] pt-10 pb-7 max-[900px]:static max-[900px]:h-auto">
         <Brand big />
         <nav className="mt-[18px] grid gap-1.5" aria-label="Home">
-          <SideItem on={page === "new"} onClick={() => setPage("new")}>New video</SideItem>
+          <SideItem on={page === "new"} onClick={() => setPage("new")}>New project</SideItem>
           <SideItem on={page === "projects"} onClick={() => setPage("projects")}>Your projects</SideItem>
           <SideItem on={page === "connections"} onClick={() => setPage("connections")}>Connections</SideItem>
         </nav>
@@ -108,7 +108,7 @@ export function Home({ onOpen, theme }: { onOpen: (id: string, overview: boolean
       <div className="min-w-0 pt-6 pb-20 max-[900px]:pt-3 max-[900px]:pb-15">
         <div className="mb-[18px] flex h-10 justify-end"><ThemeToggle mode={theme} labelled /></div>
         <Swap id={page}>
-        {page === "new" ? <NewVideo onMade={(id) => onOpen(id, false)} /> : page === "connections" ? <Connections /> : (
+        {page === "new" ? <NewVideo theme={theme} onMade={(id) => onOpen(id, false)} /> : page === "connections" ? <Connections /> : (
         <section id="projects" className="home-projects">
           <div className="home-head">
             <h2>Your projects</h2>

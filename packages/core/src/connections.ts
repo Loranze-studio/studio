@@ -14,6 +14,7 @@ import { key, voiceConfigured } from "@loranze/audio";
 import { findBlender, RECOMMENDED } from "@loranze/blender";
 import { home } from "./projects.ts";
 import { engineInfo } from "./shots.ts";
+import { ytdlp } from "./trends.ts";
 import type { Check, CheckState, Connections } from "./types.ts";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -158,8 +159,23 @@ function core(port: number): Check {
   ], lowDisk ? "Free some space: renders and Blender files need room." : undefined);
 }
 
+/** Surprise me's sources: YouTube needs a key or yt-dlp; the others are open. Keys are never shown. */
+async function trends(): Promise<Check> {
+  const k = !!key("YOUTUBE_API_KEY"), bin = ytdlp();
+  const v = bin ? (await run(bin, ["--version"], 5000))?.trim() ?? "" : "";
+  const yt = k ? "YouTube Data API (key set, not shown)" : bin ? `yt-dlp ${v} (no key: this month's most viewed by search)` : "not available";
+  return check("trends", "Trends (Surprise me)", k || bin ? "ok" : "warn", k || bin ? "YouTube, Google Trends, Wikipedia and Hacker News are ready." : "YouTube is off: no key and no yt-dlp.", [
+    ["YouTube", yt],
+    ["Google Trends", "open feed, by country"],
+    ["Wikipedia", "open, most read yesterday"],
+    ["Hacker News", "open, with a direction"],
+    ["Facebook, Instagram, TikTok", "no open trends: Loranze AI searches the web"],
+    ["Kept", `${path.join(home(), "trends")} (6 hours)`],
+  ], k || bin ? undefined : "Install yt-dlp (brew install yt-dlp), or add YOUTUBE_API_KEY to ~/Loranze/.env.");
+}
+
 /** Every check, at once. */
 export async function connections(port: number): Promise<Connections> {
-  const [cc, bl, mcp, el] = await Promise.all([claudeCode(), blender(), blenderMcp(), elevenLabs()]);
-  return { checked: new Date().toISOString(), checks: [core(port), cc, ...bl, mcp, el] };
+  const [cc, bl, mcp, el, tr] = await Promise.all([claudeCode(), blender(), blenderMcp(), elevenLabs(), trends()]);
+  return { checked: new Date().toISOString(), checks: [core(port), cc, ...bl, mcp, el, tr] };
 }

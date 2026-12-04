@@ -1,11 +1,13 @@
 // The new-video form, as the Loranze web app's: the idea, the type of video (formats/), 2D or 3D, a style, the frame, the length, the sound and
 // the rules. Starting makes the project and opens its Story with this as the brief (server.ts newVideo).
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { api } from "./api.ts";
 import { DimPicker } from "./DimPicker.tsx";
 import { TypePicker } from "./TypePicker.tsx";
+import { SurpriseButton, SurprisePanel } from "./SurpriseMe.tsx";
 import { AnimatePresence, Collapse, motion, SPRING, Swap } from "./motion.tsx";
-import type { Dim, StyleCard, VideoOptions, VideoSound, VideoType } from "@loranze/core/types";
+import type { Dim, IdeaCard, ThemeMode, StyleCard, VideoOptions, VideoSound, VideoType } from "@loranze/core/types";
 
 interface Draft {
   idea: string;
@@ -59,7 +61,7 @@ function Pill({ on, onClick, title, children, disabled }: { on: boolean; onClick
   return <button type="button" className="pill" aria-pressed={on} onClick={onClick} title={title} disabled={disabled}>{children}</button>;
 }
 
-export function NewVideo({ onMade }: { onMade: (id: string) => void }) {
+export function NewVideo({ onMade, theme }: { onMade: (id: string) => void; theme: ThemeMode }) {
   const [d, setD] = useState<Draft>(() => {
     try { return { ...FRESH, ...JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "{}") }; } catch { return FRESH; }
   });
@@ -71,6 +73,7 @@ export function NewVideo({ onMade }: { onMade: (id: string) => void }) {
   const [rule, setRule] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [surprise, setSurprise] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     api.styles().then(setStyles).catch(() => setStyles([]));
@@ -97,13 +100,26 @@ export function NewVideo({ onMade }: { onMade: (id: string) => void }) {
       onMade(p.id);
     } catch (x) { setErr((x as Error).message); setBusy(false); }
   };
+  /** An idea from Surprise me: its text, its type, and its length (Auto when it's the type's own, else the nearest). */
+  const takeIdea = (c: IdeaCard) => {
+    const t = types?.find((x) => x.id === c.type);
+    const near = LENGTHS.filter((l) => l.s).reduce((a, b) => (Math.abs(b.s - c.seconds) < Math.abs(a.s - c.seconds) ? b : a));
+    set({ idea: c.idea, type: t ? t.id : d.type, ...(t ? { frame: t.frame } : {}), length: t && c.seconds === t.length ? 0 : near.s });
+    setSurprise(false);
+    requestAnimationFrame(() => { box.current?.scrollIntoView({ block: "center", behavior: "smooth" }); box.current?.focus(); });
+  };
   const snd = d.sound;
   const setSound = (p: Partial<VideoSound>) => set({ sound: { ...snd, ...p } });
 
   return (
     <section id="new" className="book nv" aria-labelledby="nv-title">
-      <span className="book-tab"><span className="hl">New video</span></span>
-      <h1 id="nv-title">What do you want to make?</h1>
+      <span className="book-tab"><span className="hl">New project</span></span>
+      <div className="flex items-start gap-4">
+        <h1 id="nv-title" className="min-w-0 flex-1">What do you want to make?</h1>
+        {types && types.length > 0 && <SurpriseButton onClick={() => setSurprise(true)} />}
+      </div>
+      {/* full window, so it's drawn at the page's top level */}
+      {createPortal(<AnimatePresence>{surprise && types && <SurprisePanel types={types} theme={theme} onClose={() => setSurprise(false)} onUse={takeIdea} />}</AnimatePresence>, document.body)}
       <p className="muted nv-lede">Loranze writes the story, builds the characters and the world in Blender, animates every shot and renders it. You check each step.</p>
 
       <div className="nv-field">

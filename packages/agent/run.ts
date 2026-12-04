@@ -15,11 +15,13 @@ export const BRIEF = readFileSync(path.join(HERE, "brief.md"), "utf8");
 export const STORY_BRIEF = readFileSync(path.join(HERE, "story-brief.md"), "utf8");
 /** The wizard's first step: finding the topic, with web search. */
 export const TOPIC_BRIEF = readFileSync(path.join(HERE, "topic-brief.md"), "utf8");
+/** "Surprise me": ideas for a new project from what's trending, with web search; no project yet. */
+export const IDEAS_BRIEF = readFileSync(path.join(HERE, "ideas-brief.md"), "utf8");
 /** The Characters stage's brief: designing each cast member's look (Loranze builds them from the answer). */
 export const CAST_BRIEF = readFileSync(path.join(HERE, "cast-brief.md"), "utf8");
-/** What a turn is for: the shot (BlenderMCP's tools), the story, the topic search, or the characters' looks. */
-export type Mode = "blender" | "story" | "topic" | "cast";
-const BRIEFS: Record<Mode, string> = { blender: BRIEF, story: STORY_BRIEF, topic: TOPIC_BRIEF, cast: CAST_BRIEF };
+/** What a turn is for: the shot (BlenderMCP's tools), the story, the topic search, the characters' looks, or ideas for a new project. */
+export type Mode = "blender" | "story" | "topic" | "cast" | "ideas";
+const BRIEFS: Record<Mode, string> = { blender: BRIEF, story: STORY_BRIEF, topic: TOPIC_BRIEF, cast: CAST_BRIEF, ideas: IDEAS_BRIEF };
 /** The only tools a topic turn has: searching and reading the web. */
 const WEB_TOOLS = ["WebSearch", "WebFetch"];
 export const BLENDERMCP_DIR = path.resolve(HERE, "../../vendor/blender-mcp");
@@ -157,7 +159,7 @@ export function runTurn({ cwd, prompt, blenderPort, onEvent, style, videoType, m
   const sessionId = session || randomUUID();
   if (!session) writeFileSync(sessionFile, sessionId);
   if (!BRIEFS[mode]) throw new Error(`no AI mode ${mode}`);
-  const blender = mode === "blender", web = mode === "topic";
+  const blender = mode === "blender", web = mode === "topic" || mode === "ideas";
   const mcp = JSON.stringify({ mcpServers: blender ? { blender: blenderMcpServer(blenderPort ?? 0) } : {} });
   const args = ["-p", "--output-format", "stream-json", "--verbose", "--model", model,
     "--mcp-config", mcp, "--strict-mcp-config", "--tools", web ? WEB_TOOLS.join(",") : "",

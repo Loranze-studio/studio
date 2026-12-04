@@ -11,6 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createProject, importShot, listProjects, listStyles, listVideoTypes, projectPath, readProject, readVideoType, shotPath } from "./projects.ts";
 import { typeReport } from "./videotypes.ts";
+import { ideasDefaults, latestIdeas, moreIdeas, startIdeas, stopIdeas } from "./ideas.ts";
 import { prepareBlenderMcp } from "@loranze/agent";
 import { draftStory, readStory, useTopic, setStage, stageStatus, storyAiStart, storyAiStop, storyUndo, writeStory } from "./story.ts";
 import { acceptNewer, answerPending, castAiStart, castAiStop, changeLook, libraryThumb, readCast, selectCharacter, showSelected, thumbFile, useFromLibrary } from "./characters.ts";
@@ -93,6 +94,16 @@ const routes: Route[] = [
   ["GET", /^\/api\/formats$/, () => listVideoTypes()],
   ["GET", /^\/api\/projects\/([^/]+)\/type$/, ([p]) => typeReport(p)],
   ["GET", /^\/api\/styles$/, () => listStyles()],
+  // "Surprise me": ideas from what's trending, before a project exists
+  ["GET", /^\/api\/ideas$/, async () => ({ run: latestIdeas(), ...(await ideasDefaults()) })],
+  ["POST", /^\/api\/ideas$/, (_m, b) => startIdeas(b)],
+  ["POST", /^\/api\/ideas\/(i[0-9a-z-]+)\/more$/, ([id], b) => moreIdeas(id, b)],
+  ["POST", /^\/api\/ideas\/(i[0-9a-z-]+)\/stop$/, ([id]) => stopIdeas(id)],
+  // "Surprise me": ideas from what's trending, before a project exists
+  ["GET", /^\/api\/ideas$/, async () => ({ run: latestIdeas(), ...(await ideasDefaults()) })],
+  ["POST", /^\/api\/ideas$/, (_m, b) => startIdeas(b)],
+  ["POST", /^\/api\/ideas\/(i[0-9a-z-]+)\/more$/, ([id], b) => moreIdeas(id, b)],
+  ["POST", /^\/api\/ideas\/(i[0-9a-z-]+)\/stop$/, ([id]) => stopIdeas(id)],
   ["GET", /^\/api\/connections$/, () => connections((server.address() as AddressInfo).port)],
   ["GET", /^\/api\/logs\/([a-z]+)$/, ([name], q) => tailLog(name, Number(q.lines) || 400)],
   ["POST", /^\/api\/logs\/([a-z]+)\/reveal$/, ([name]) => revealLog(name)],
