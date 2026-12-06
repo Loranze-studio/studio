@@ -11,6 +11,8 @@ import type { StudioEvent } from "../src/types.ts";
 const home = mkdtempSync(path.join(tmpdir(), "loranze-story-"));
 process.env.LORANZE_HOME = home;
 const core = await import("../src/index.ts");
+const { writeStage } = await import("../src/projects.ts");
+const { chooseHook, hookVersions, readStoryChat } = await import("../src/story.ts");
 const { chooseTopic, cleanStory, createProject, useTopic, followAll, parseStoryBlock, projectPath, readProject, readStory, setStage, stageStatus,
   storyAiStart, storyUndo, withoutBlock, writeStory } = core;
 after(() => rmSync(home, { recursive: true, force: true }));
@@ -191,6 +193,44 @@ let input = ""; process.stdin.on("data", (d) => (input += d)); process.stdin.on(
   };
   const sys = (args: string[]) => args[args.indexOf("--append-system-prompt") + 1];
 
+  it("each hook keeps its own opening: a new hook is reworked, going back brings the old one back without the AI", async () => {
+    const shot = (what: string) => ({ storyboard: { scenes: [{ id: "s1", shots: [{ id: "s1-01", seconds: 3, what, lines: ["n1"] }] }], lines: [{ id: "n1", who: "narrator", text: what }] } });
+    const p = createProject({ title: "Hooks" }).id;
+    writeStory(p, { brief: { topic: "Hooks" }, step: "story", hooks: ["A", "B"], hook: "A", ...shot("Opening for A") });
+    const done = new Promise<void>((res) => { const stop = followAll((ev) => { if (ev.type === "story-ai" && ev.project === p && (ev.phase === "done" || ev.phase === "error")) { stop(); res(); } }); });
+    fake("Reworked.\n```loranze-story\n" + JSON.stringify(shot("Opening for B")) + "\n```");
+    const b = await chooseHook(p, { hook: "B" });
+    assert.deepEqual([b.restored, b.reworking], [false, true]);
+    await done;
+    assert.equal(readStory(p).storyboard.scenes[0]!.shots[0]!.what, "Opening for B");
+    const back = await chooseHook(p, { hook: "A" });
+    assert.deepEqual([back.restored, back.reworking], [true, false]);
+    assert.equal(readStory(p).brief.hook, "A");
+    assert.equal(readStory(p).storyboard.scenes[0]!.shots[0]!.what, "Opening for A");
+    const again = await chooseHook(p, { hook: "B" });   // and B's own version is kept too
+    assert.equal(again.restored, true);
+    assert.equal(readStory(p).storyboard.scenes[0]!.shots[0]!.what, "Opening for B");
+  });
+
+  it("editing the active hook changes that same version; new hooks from the AI keep the ones that have versions", async () => {
+    const shot = (what: string) => ({ storyboard: { scenes: [{ id: "s1", shots: [{ id: "s1-01", seconds: 3, what, lines: [] }] }], lines: [] } });
+    const p = createProject({ title: "Edit hooks" }).id;
+    writeStory(p, { brief: { topic: "x" }, step: "story", hooks: ["A", "B"], hook: "A", ...shot("Opening for A") });
+    const done = new Promise<void>((res) => { const stop = followAll((ev) => { if (ev.type === "story-ai" && ev.project === p && (ev.phase === "done" || ev.phase === "error")) { stop(); res(); } }); });
+    fake("Reworked.\n```loranze-story\n" + JSON.stringify(shot("Opening for A2")) + "\n```");
+    const r = await chooseHook(p, { hook: "A2", from: "A" });
+    assert.equal(r.reworking, true);
+    await done;
+    assert.deepEqual(readStory(p).brief.hooks, ["A2", "B"]);
+    assert.deepEqual(hookVersions(p).map((v) => [v.hook, v.active, v.version]), [["A2", true, true], ["B", false, false]]);
+    assert.equal(hookVersions(p)[0]!.first!.what, "Opening for A2");
+    // three new hooks from the AI: A2 (it has a version) stays, B (no version) makes way
+    writeStory(p, { hooks: ["C", "D", "E"] }, { by: "ai" });
+    assert.deepEqual(readStory(p).brief.hooks, ["A2", "C", "D", "E"]);
+    // the conversation remembers which hook it was under
+    assert.equal(readStoryChat(p).at(-1)!.hook, "A2");
+  });
+
   it("on the topic step: web search only, and topic cards on the board", async () => {
     const block = "```loranze-story\n" + JSON.stringify({ topics: [{ title: "The bank tunnel", angle: "He got stuck.", scores: { hook: 5, style: 4, demand: 4 } }] }) + "\n```";
     fake(`I found a good one.\n${block}`);
@@ -209,7 +249,7 @@ let input = ""; process.stdin.on("data", (d) => (input += d)); process.stdin.on(
     assert.equal(readStory(p).brief.topics[0].title, "The bank tunnel");
   });
 
-  it("on the story step: no tools at all, and the story on the board", async () => {
+  it("on the story step: only web search (for the facts), and the story on the board", async () => {
     const block = "```loranze-story\n" + JSON.stringify({ hooks: ["One", "Two", "Three"] }) + "\n```";
     fake(`Here are three hooks.\n${block}`);
     const p = createProject({ title: "Tunnels" }).id;
@@ -219,8 +259,8 @@ let input = ""; process.stdin.on("data", (d) => (input += d)); process.stdin.on(
     assert.equal(ev.phase, "done");
     assert.equal(ev.updated, true);
     assert.deepEqual(readStory(p).brief.hooks, ["One", "Two", "Three"]);
-    assert.equal(args[args.indexOf("--tools") + 1], "");
-    assert.ok(!args.includes("--allowedTools"));
+    assert.equal(args[args.indexOf("--tools") + 1], "WebSearch,WebFetch");
+    assert.ok(!args.some((a: string) => a.includes("blender")));
     assert.match(sys(args), /STORY stage/);
     assert.ok(existsSync(path.join(projectPath(p), "agent", "session")));
   });
@@ -247,5 +287,23 @@ let input = ""; process.stdin.on("data", (d) => (input += d)); process.stdin.on(
     assert.match(input, /Draft the whole story now/);
     assert.match(input, /funny, no gore/);
     assert.doesNotMatch(input, /"topics"/);   // the other ideas aren't sent once past the topic step
+  });
+});
+
+describe("step by step", () => {
+  it("a stage opens only once every stage before it is done, and going back is always fine", async () => {
+    const p = createProject({ title: "Step by step", style: "cartoon-3d", frame: "9:16" }).id;
+    const st = stageStatus(p);
+    assert.deepEqual(st.map((s) => s.open), [true, false, false, false, false]);
+    assert.equal(st.find((s) => s.stage === "studio")!.waitsFor, "story");
+    await assert.rejects(setStage(p, "studio"), /Finish the Story first/);
+    await assert.rejects(setStage(p, "characters"), /still needs a topic/);
+    assert.equal((await setStage(p, "story")).stage, "story");
+  });
+  it("a project left on a stage that isn't open goes back to the first one to finish", () => {
+    const p = createProject({ title: "Left on studio" }).id;
+    writeStage(p, "studio");
+    stageStatus(p);
+    assert.equal(readProject(p).stage, "story");
   });
 });

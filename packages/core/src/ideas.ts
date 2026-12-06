@@ -115,8 +115,10 @@ export function appendIdeas(old: IdeaCard[], add: IdeaCard[]): IdeaCard[] {
   return [...old, ...fresh].slice(0, MAX_IDEAS);
 }
 
-/** `add`: the answer's ideas go after the ones shown (More ideas) instead of replacing them. */
-function think(r: IdeasRun, clusters: TrendCluster[], message: string | null, add = false) {
+/** What a turn is for: the list (new or changed), or more ideas after the others. */
+type Kind = { list: true } | { add: true };
+
+function think(r: IdeasRun, clusters: TrendCluster[], message: string | null, kind: Kind = { list: true }) {
   const job = running.get(r.id);
   if (!job || job.stopped) { r.phase = "stopped"; save(r); running.delete(r.id); return; }
   r.phase = "thinking"; r.steps = []; r.error = undefined; save(r);
@@ -138,9 +140,7 @@ function think(r: IdeasRun, clusters: TrendCluster[], message: string | null, ad
         if (turn) turn.ms = ev.ms;
         const ideas = ideasFrom(ev.text, types);
         r.say = plainSay(ev.text).slice(0, 1200);
-        const last = r.log.at(-1);
-        if (last && !last.ai) last.ai = r.say || (ideas?.length ? `Here are ${ideas.length} ideas.` : "");
-        if (ideas?.length) { r.ideas = add ? appendIdeas(r.ideas, ideas) : ideas; r.phase = "done"; }
+        if (ideas?.length) { r.ideas = "add" in kind ? appendIdeas(r.ideas, ideas) : ideas; r.phase = "done"; }
         else { r.phase = r.ideas.length ? "done" : "error"; if (!r.ideas.length) r.error = "Loranze AI answered without ideas. Try again."; }
         save(r);
       } else if (ev.type === "error") {
@@ -190,9 +190,10 @@ export function moreIdeas(id: string, b: { message?: unknown; add?: unknown }): 
   if (!message) throw new Error("Say what you'd like instead.");
   r.log = [...(r.log ?? []), { you: add ? `${add} more ideas, please` : message, at: new Date().toISOString() }];
   running.set(id, { run: r, turn: null, stopped: false });
-  think(r, readJson<TrendCluster[]>(path.join(runDir(id), "trends.json"), []), message, add > 0);
+  think(r, readJson<TrendCluster[]>(path.join(runDir(id), "trends.json"), []), message, add > 0 ? { add: true } : { list: true });
   return r;
 }
+
 
 export function stopIdeas(id: string) {
   const job = running.get(id);

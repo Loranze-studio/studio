@@ -63,6 +63,14 @@ if spec.get("set"):
         inst.instance_type, inst.instance_collection = "COLLECTION", col
         sc.collection.objects.link(inst)
         tag(inst, "set")
+    # objects straight in the set's scene, in no collection (sets saved before Loranze tidied them): linked too, or
+    # they'd be missing from the shot (a tunnel, a sign, the lights)
+    loose = list(dst.scenes[0].collection.objects) if dst.scenes else []
+    if loose:
+        lc = bpy.data.collections.new("Set: loose")
+        sc.collection.children.link(lc)
+        for ob in loose:
+            lc.objects.link(ob)
     set_cam = dst.scenes[0].camera if dst.scenes and dst.scenes[0].camera else None
     for col in tops:
         for ob in col.all_objects:

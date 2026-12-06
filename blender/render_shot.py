@@ -1,18 +1,39 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Render one shot to an MP4 (picture and its recorded voice), in a Blender with no window:
-    blender -b <shots/<id>/shot.blend> --factory-startup --python blender/render_shot.py -- <out.mp4> <engine> <quality>
-engine: eevee | cycles | workbench. quality: draft | normal | best.
+    blender -b <shots/<id>/shot.blend> --factory-startup --python blender/render_shot.py -- <out.mp4> <engine> <quality> [sound.json]
+engine: eevee | cycles | workbench. quality: draft | normal | best. sound.json: the shot's sound as it is now
+({"lines": [{"file", "start"}], "music": {"file", "offset", "volume"} | null}), the same as playing it in the window.
 Prints `LORANZE_FRAME <n> <of>` after every frame and `LORANZE_RENDERED {json}` at the end.
 The shot's own file is never saved: these settings only last for this render.
 """
 import json
+import os
 import sys
 
 import bpy
 
-out, engine, quality = sys.argv[sys.argv.index("--") + 1:][:3]
+args = sys.argv[sys.argv.index("--") + 1:]
+out, engine, quality = args[:3]
 sc = bpy.context.scene
 r = sc.render
+
+# ---------- the sound as it is now: the recorded lines and the music (as the window plays it) ----------
+if len(args) > 3 and os.path.exists(args[3]):
+    with open(args[3]) as f:
+        snd = json.load(f)
+    ed = sc.sequence_editor or sc.sequence_editor_create()
+    strips = ed.strips if hasattr(ed, "strips") else ed.sequences
+    for s in list(strips):
+        if s.type == "SOUND" and (s.name.startswith("line ") or s.name.startswith("music")):
+            strips.remove(s)
+    fps = r.fps / (r.fps_base or 1)
+    for k, l in enumerate(snd.get("lines") or []):
+        if os.path.exists(l["file"]):
+            strips.new_sound(f"line {k + 1}", l["file"], channel=1 + (k % 2), frame_start=sc.frame_start + round(float(l["start"]) * fps))
+    m = snd.get("music")
+    if m and os.path.exists(m["file"]):
+        ms = strips.new_sound("music", m["file"], channel=3, frame_start=sc.frame_start - round(float(m.get("offset", 0)) * fps))
+        ms.volume = float(m.get("volume", 0.35))
 
 # ---------- the engine and how good ----------
 # (resolution %, EEVEE samples, Cycles samples)

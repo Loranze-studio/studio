@@ -9,79 +9,92 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { BLENDER_DIR, findBlender } from "@loranze/blender";
 import { runTurn, type Turn, type TurnEvent } from "@loranze/agent";
-import type { CastMember, CastState, Look, StudioEvent, Use, Vocabulary } from "./types.ts";
+import type { CastMember, CastState, Look, LookField, StudioEvent, Use, Vocabulary } from "./types.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Raw = any;   // a look from outside (the AI, the editor): checked by cleanLook
 import { freeId, itemDir, keepInProject, listItems, readItem, setUse, usedBy, useOf, writeItem } from "./library.ts";
-import { projectPath, readProject } from "./projects.ts";
+import { DEFAULT_STYLE, projectPath, readProject } from "./projects.ts";
 import { broadcast, showFile } from "./shots.ts";
-import { readStory, stageStatus } from "./story.ts";
+import { readStory, sketchWords, stageStatus } from "./story.ts";
 
 const STYLES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../styles");
 const KIND = "character";
 
-/** The style's character vocabulary (styles/<style>/character.json); Toon Shorts if the style has none. */
+/** The style's character vocabulary (styles/<style>/character.json): the fields its template reads. A project with no
+ *  style uses Loranze's default style. */
 export function vocabulary(style: string | null | undefined): Vocabulary {
-  for (const s of [style, "toon-shorts"]) {
-    const f = s && /^[a-z0-9-]+$/.test(s) ? path.join(STYLES, s, "character.json") : null;
-    if (f && existsSync(f)) return { style: s, ...JSON.parse(readFileSync(f, "utf8")) };
-  }
-  throw new Error("no character template");
+  const s = style || DEFAULT_STYLE;
+  const f = /^[a-z0-9-]+$/.test(s) ? path.join(STYLES, s, "character.json") : null;
+  if (!f || !existsSync(f)) throw new Error(`The style "${s}" has no character template (styles/${s}/character.json).`);
+  return { style: s, ...JSON.parse(readFileSync(f, "utf8")) };
 }
 
-// ---------- checking a look ----------
+// ---------- checking a look (against the style's declared fields; Loranze never knows what they mean) ----------
 
-const pick = (v: unknown, list: readonly string[], fallback: string): string => (list.includes(v as string) ? v as string : fallback);
-function colour(v: unknown, fallback: string): string;
-function colour(v: unknown, fallback: null): string | null;
-function colour(v: unknown, fallback: string | null) { return (typeof v === "string" && /^#?[0-9a-f]{6}$/i.test(v.trim()) ? `#${v.trim().replace("#", "").toLowerCase()}` : fallback); }
-const PALETTE = ["#f2551e", "#2f6fd6", "#3aa35b", "#8e44ad", "#e2b13c", "#d63a6b", "#1f9e9a", "#6b7a3a"];
+function colour(v: unknown): string | null { return (typeof v === "string" && /^#?[0-9a-f]{6}$/i.test(v.trim()) ? `#${v.trim().replace("#", "").toLowerCase()}` : null); }
 const hash = (s: unknown) => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+/** A field's choices: its own list, or one of the vocabulary's named lists. */
+export const choices = (f: LookField, vocab: Vocabulary): string[] => {
+  const l = typeof f.list === "string" ? vocab[f.list] : f.list;
+  return Array.isArray(l) ? l.map(String) : [];
+};
+const setAt = (o: Raw, dotted: string, v: unknown) => {
+  const keys = dotted.split(".");
+  for (const k of keys.slice(0, -1)) o = (o[k] && typeof o[k] === "object" ? o[k] : (o[k] = {}));
+  o[keys.at(-1)!] = v;
+};
 
-/** A look the template can build: every field from the vocabulary, colours as hex. Unknown things are dropped. */
+/** A look the template can build: every declared field, checked (a choice from its list, a hex colour, a number in
+ *  range); anything else is dropped. Written another way (the style's aliases: "colours.top", "hair": "curly"), it
+ *  still counts. `seed` gives a character its own colour where the style says "palette". */
 export function cleanLook(look: unknown, vocab: Vocabulary, seed = ""): Look {
-  const L: Raw = look && typeof look === "object" ? look : {};
-  const v = vocab.look;
-  const hair = L.hair && typeof L.hair === "object" ? L.hair : { style: L.hair };
-  const shirt = L.shirt && typeof L.shirt === "object" ? L.shirt : { colour: L.shirt };
-  const lower = L.lower && typeof L.lower === "object" ? L.lower : { kind: L.lower };
-  const face = L.face && typeof L.face === "object" ? L.face : {};
-  const h = Number(L.height);
-  const out: Look = {
-    build: pick(L.build, v.build, "regular"),
-    height: Number.isFinite(h) ? Math.round(Math.max(v.height[0], Math.min(v.height[1], h)) * 100) / 100 : 1,
-    hair: { style: pick(hair.style, v.hair, "bowl"), colour: colour(hair.colour ?? hair.color, "#3b2416") },
-    shirt: {
-      colour: colour(shirt.colour ?? shirt.color, PALETTE[hash(seed) % PALETTE.length]),
-      sleeves: pick(shirt.sleeves, v.sleeves, "short"),
-      details: [...new Set<string>((Array.isArray(shirt.details) ? shirt.details : []).filter((d: string) => v.details.includes(d)))],
-    },
-    lower: { kind: pick(lower.kind, v.lower, "shorts"), colour: colour(lower.colour ?? lower.color, "#2b3a55") },
-    extras: [...new Set<string>((Array.isArray(L.extras) ? L.extras : []).filter((d: string) => v.extras.includes(d)))],
-    extra_colour: colour(L.extra_colour ?? L.extra_color, "#c0392b"),
-    face: { eyes: pick(face.eyes, vocab.eyes, "dots"), brows: pick(face.brows, vocab.brows, "flat"), mouth: pick(face.mouth, vocab.mouths, "smirk") },
-    pose: pick(L.pose, vocab.poses, "hips"),
+  const flat: Record<string, unknown> = {};
+  const walk = (o: Raw, pre: string) => {
+    for (const [k, v] of Object.entries(o)) {
+      const at = pre ? `${pre}.${k}` : k;
+      if (v && typeof v === "object" && !Array.isArray(v)) walk(v, at);
+      else flat[at] = v;
+    }
   };
-  const collar = colour(shirt.collar, null);
-  if (collar) out.shirt.collar = collar;
+  if (look && typeof look === "object") walk(look, "");
+  for (const [from, to] of Object.entries(vocab.aliases ?? {})) if (flat[from] !== undefined && flat[to] === undefined) flat[to] = flat[from];
+  const out: Raw = {};
+  for (const f of vocab.fields) {
+    const v = flat[f.path];
+    let ok: unknown;
+    if (f.kind === "one") { const l = choices(f, vocab); ok = l.includes(v as string) ? v : (l.includes(f.default as string) ? f.default : l[0]); }
+    else if (f.kind === "many") { const l = choices(f, vocab); ok = [...new Set((Array.isArray(v) ? v : []).filter((x) => l.includes(x)))]; }
+    else if (f.kind === "range") {
+      const n = Number(v), lo = f.min ?? 0, hi = f.max ?? 1;
+      ok = Number.isFinite(n) && v !== null && v !== "" ? Math.round(Math.max(lo, Math.min(hi, n)) * 100) / 100 : (f.default ?? lo);
+    } else if (f.kind === "colour") {
+      const pal = vocab.palette ?? [];
+      ok = colour(v) ?? (f.optional ? undefined : f.default === "palette" && pal.length ? pal[hash(seed) % pal.length] : colour(f.default) ?? "#808080");
+    } else if (f.kind === "list") {   // items, each checked against the list's own fields
+      const items = Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : [];
+      ok = items.slice(0, f.max ?? 12).map((x, i) => cleanLook(x, { ...vocab, fields: f.fields ?? [], aliases: {} }, `${seed}-${f.path}-${i}`));
+    } else continue;   // presets only set other fields
+    if (ok !== undefined) setAt(out, f.path, ok);
+  }
   return out;
 }
 
-/**
- * A starting look for a character not made yet: the n-th character of a story gets its own colours, hair and build,
- * so two characters never start out the same. (Loranze AI designs the real look from the story.)
- */
+/** The fields as the AI is shown them: each path and what it can be (and what it is for, when the style says). */
+export function describeFields(fields: LookField[], vocab: Vocabulary): Record<string, unknown> {
+  return Object.fromEntries(fields.filter((f) => f.kind !== "preset").map((f) => {
+    const can = f.kind === "range" ? `a number from ${f.min} to ${f.max}` : f.kind === "colour" ? `a hex colour${f.optional ? " (optional)" : ""}` :
+      f.kind === "many" ? { any_of: choices(f, vocab) } : f.kind === "list" ? { list_of: describeFields(f.fields ?? [], vocab), at_most: f.max ?? 12 } :
+      { one_of: choices(f, vocab) };
+    return [f.path, f.about ? { can, for: f.about } : can];
+  }));
+}
+
+/** A starting look for a character not made yet: the n-th character of a story gets the style's n-th starter, so two
+ *  characters never start out the same. (Loranze AI designs the real look from the story.) */
 export function starterLook(vocab: Vocabulary, n: number): Look {
-  const pickN = <T,>(list: T[], k: number) => list[k % list.length];
-  return cleanLook({
-    build: pickN(["regular", "slim", "round"], n), height: [1, 0.92, 1.08][n % 3],
-    hair: { style: pickN(["bowl", "spiky", "side", "curly", "bun"], n), colour: pickN(["#3b2416", "#d9a441", "#1c1c1c", "#b5462b", "#7a5230"], n) },
-    shirt: { colour: PALETTE[(n * 3) % PALETTE.length], sleeves: n % 2 ? "long" : "short", details: [pickN(["buttons", "pocket", "stripe", "tie"], n)] },
-    lower: { kind: n % 2 ? "trousers" : "shorts", colour: pickN(["#2b3a55", "#4a3b2a", "#3c4a2e"], n) },
-    face: { eyes: pickN(["dots", "halflid", "dots"], n), brows: pickN(["up", "smug", "flat"], n), mouth: pickN(["smile", "smirk", "line"], n) },
-    pose: pickN(["hips", "relaxed", "point"], n),
-  }, vocab);
+  const s = vocab.starters ?? [];
+  return cleanLook(s.length ? s[n % s.length] : {}, vocab, `starter-${n}`);
 }
 
 // ---------- building (a Blender with no window, one character at a time) ----------
@@ -148,7 +161,7 @@ export function readCast(p: string): CastState {
   const mine = new Set(cast.map((c) => c.use?.from === "library" && c.use.id).filter(Boolean));
   const sel = selected.get(p);
   return {
-    cast, vocab: { look: vocab.look, eyes: vocab.eyes, brows: vocab.brows, mouths: vocab.mouths, poses: vocab.poses, expressions: vocab.expressions },
+    cast, vocab: (({ style: _s, starters: _st, example: _e, aliases: _a, ...v }) => v)(vocab),
     library: listItems(KIND).filter((i) => !mine.has(i.id)).map(({ id, name, about, version, thumb, built }) => ({ id, name, about, version, thumb, built, usedBy: usedBy(KIND, id, p) })),
     selected: sel && cast.some((c) => c.id === sel) ? sel : cast[0]?.id ?? null,
     ai: running.has(p),
@@ -301,11 +314,13 @@ export function castAiStart(p: string, { message, say = null }: { message?: unkn
   const board = {
     title: project.title, topic: brief.topic, catch: brief.catch, hook: brief.hook,
     cast: state.cast.map((c) => ({ id: c.id, name: c.name, about: c.about, look: c.item?.look ?? null,
-      in_shots: storyboard.scenes.flatMap((sc) => sc.shots).filter((s) => s.cast.includes(c.id)).map((s) => s.what) })),
+      in_shots: storyboard.scenes.flatMap((sc) => sc.shots).filter((s) => s.cast.includes(c.id))
+        .map((s) => ({ shot: s.id, what: s.what, ...(s.sketch?.length && !s.sketchStale ? { storyboard: sketchWords(s.sketch, Object.fromEntries(storyboard.cast.map((k) => [k.id, k.name]))) } : {}) })) })),
   };
   const prompt = "The characters so far (looks the user may have changed by hand since your last answer; null: not made yet):\n```json\n" +
-    JSON.stringify(board, null, 2) + "\n```\n\nThe template's vocabulary:\n```json\n" +
-    JSON.stringify({ look: vocab.look, face: { eyes: vocab.eyes, brows: vocab.brows, mouth: vocab.mouths }, pose: vocab.poses }) +
+    JSON.stringify(board, null, 2) + "\n```\n\nThe style's look fields (each field, and what it can be):\n```json\n" +
+    JSON.stringify(describeFields(vocab.fields, vocab), null, 1) +
+    (vocab.example ? "\n```\n\nEvery look has exactly this shape (the style's template reads only these fields; colours are hex):\n```json\n" + JSON.stringify(vocab.example, null, 2) : "") +
     "\n```\n\nThe user says: " + msg + "\n\n(Answer with looks in a `loranze-cast` block, as your Characters brief says.)";
   const turn: { run: Turn | null } = { run: null };
   running.set(p, turn);
@@ -336,7 +351,9 @@ async function finishCast(p: string, ev: Extract<TurnEvent, { type: "done" | "er
   broadcast({ type: "cast-ai", project: p, phase: "done", text: reply, made: looks.map((c) => c.id), problem, ms: ev.ms, cost: ev.cost, usage: ev.usage });
   for (const c of looks) {   // one after another: each appears as it's built
     try {
-      const r = setLook(p, c.id, c.look, { by: "ai" });
+      // look fields written next to the look (not inside it) still count
+      const { id: _id, name: _n, look, ...beside } = c;
+      const r = setLook(p, c.id, { ...beside, ...look }, { by: "ai" });
       if ("done" in r) await r.done.catch(() => {});   // a build error is told with the character
     } catch (e) { broadcast({ type: "cast-ai", project: p, phase: "error", message: `${c.id}: ${(e as Error).message}` }); }
   }

@@ -68,7 +68,23 @@ export function formatBrief(type: string | null | undefined, mode: Mode = "blend
 export function styleBrief(style: string | null | undefined, mode: Mode = "blender") {
   if (!style || !/^[a-z0-9-]+$/.test(style)) return "";
   const f = path.join(STYLES_DIR, style, ({ blender: "director.md", cast: "characters.md" } as Partial<Record<Mode, string>>)[mode] ?? "story.md");
-  return existsSync(f) ? `\n\n# This project's style\n\n${readFileSync(f, "utf8")}` : "";
+  // {{style_dir}}: where the style's own files are (its kit, its templates), so the brief can tell the AI to load them
+  const brief = existsSync(f) ? `\n\n# This project's style\n\n${readFileSync(f, "utf8").replaceAll("{{style_dir}}", path.join(STYLES_DIR, style))}` : "";
+  return brief + designBrief(style);
+}
+
+/** A style's design language (styles/<style>/design.json): what every video in it is made of, as measured numbers
+ *  (voice pace, edit, camera, captions, look, sound, characters, world). Every stage sees it, so a style is absorbed
+ *  by dropping its files in, never by changing Loranze. */
+export function designBrief(style: string) {
+  const f = path.join(STYLES_DIR, style, "design.json");
+  if (!existsSync(f)) return "";
+  try {
+    const d = JSON.parse(readFileSync(f, "utf8"));
+    delete d.about;
+    delete d.references;
+    return `\n\n# This style's design language (measured from its reference videos: match these numbers)\n\n${JSON.stringify(d, null, 1)}`;
+  } catch { return ""; }
 }
 
 /** What went wrong in a turn, for later: ~/Loranze/logs/ai.log */
@@ -81,8 +97,8 @@ function logAi(cwd: string, text: string) {
 }
 
 /**
- * `mode`: "blender" (the shot, with BlenderMCP's tools), "story" (the Story stage: no tools at all, not even
- * another MCP server; it answers in words and a `loranze-story` block) or "topic" (the new-video wizard's first
+ * `mode`: "blender" (the shot, with BlenderMCP's tools), "story" (the Story stage: only web search and reading pages,
+ * to get the facts right; it answers in words and a `loranze-story` block) or "topic" (the new-video wizard's first
  * step: the same, plus web search and reading pages, to find what's doing well) or "cast" (the Characters stage: no
  * tools; it answers in words and a `loranze-cast` block of looks, which Loranze builds). Both resume the project's one session, so
  * what was decided in the story is remembered when the shots are built.
@@ -159,7 +175,7 @@ export function runTurn({ cwd, prompt, blenderPort, onEvent, style, videoType, m
   const sessionId = session || randomUUID();
   if (!session) writeFileSync(sessionFile, sessionId);
   if (!BRIEFS[mode]) throw new Error(`no AI mode ${mode}`);
-  const blender = mode === "blender", web = mode === "topic" || mode === "ideas";
+  const blender = mode === "blender", web = mode === "topic" || mode === "ideas" || mode === "story";
   const mcp = JSON.stringify({ mcpServers: blender ? { blender: blenderMcpServer(blenderPort ?? 0) } : {} });
   const args = ["-p", "--output-format", "stream-json", "--verbose", "--model", model,
     "--mcp-config", mcp, "--strict-mcp-config", "--tools", web ? WEB_TOOLS.join(",") : "",

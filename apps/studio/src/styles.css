@@ -512,3 +512,30 @@ button.ov-stat { transition: border-color .15s var(--ease); } button.ov-stat:hov
 
 .theme-icon { display: inline-grid; place-items: center; }
 .pill:active:not(:disabled), .btn:active:not(:disabled) { transform: scale(.97); }
+
+/* ---------- motion everywhere: the pages built before Motion move the same way (soft rise, one after another) ---------- */
+.board > *, .part-body > *, .ai-log > .ai-turn, .shots > li, .list > li, .topics > li, .hooks > li, .script > li, .card, .scene {
+  animation: rise .42s cubic-bezier(.16, 1, .3, 1) both;
+}
+.board > :nth-child(2), .part-body > :nth-child(2), .list > li:nth-child(2), .shots > li:nth-child(2), .topics > li:nth-child(2) { animation-delay: .04s; }
+.board > :nth-child(3), .part-body > :nth-child(3), .list > li:nth-child(3), .shots > li:nth-child(3), .topics > li:nth-child(3) { animation-delay: .08s; }
+.board > :nth-child(4), .part-body > :nth-child(4), .list > li:nth-child(4), .shots > li:nth-child(4), .topics > li:nth-child(4) { animation-delay: .12s; }
+.board > :nth-child(5), .part-body > :nth-child(5), .list > li:nth-child(5), .shots > li:nth-child(5), .topics > li:nth-child(5) { animation-delay: .16s; }
+.board > :nth-child(n+6), .part-body > :nth-child(n+6), .list > li:nth-child(n+6), .shots > li:nth-child(n+6), .topics > li:nth-child(n+6) { animation-delay: .2s; }
+.btn, .pb-tab, .pb-ghost, .linkish, .hook, .star, .card { transition: transform .14s cubic-bezier(.2, 0, 0, 1), background-color .14s, border-color .14s, color .14s, box-shadow .22s; }
+.btn:not(:disabled):active, .pb-tab:not(:disabled):active, .pb-ghost:active, .hook:active, .star:active { transform: scale(.96); }
+.card:hover, .topic-card:hover, .shot-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-raise, 0 6px 18px rgb(0 0 0 / .08)); }
+.topic-card, .shot-card { transition: transform .22s cubic-bezier(.16, 1, .3, 1), box-shadow .22s; }
+@media (prefers-reduced-motion: reduce) {
+  .board > *, .part-body > *, .ai-log > .ai-turn, .shots > li, .list > li, .topics > li, .hooks > li, .script > li, .card, .scene { animation: none; }
+  .btn:active, .pb-tab:active, .card:hover, .topic-card:hover, .shot-card:hover { transform: none; }
+}
+
+/* step by step: a stage that waits for the ones before it */
+/* solid, not see-through: the rail's line stops at the dot instead of showing through it */
+.ov-node.locked button { cursor: default; }
+.ov-node.locked::before { background: repeating-linear-gradient(90deg, var(--line) 0 4px, transparent 4px 8px); opacity: .7; }
+.ov-node.locked .ov-node-dot { background: var(--panel-soft); border-color: var(--panel-soft); color: color-mix(in srgb, var(--muted) 70%, transparent); box-shadow: none; }
+.ov-node.locked .ov-node-name { color: var(--muted); }
+.ov-node.locked .ov-node-sub { color: color-mix(in srgb, var(--muted) 75%, transparent); }
+.ov-node.locked button:hover .ov-node-dot { transform: none; }

@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api.ts";
 import { onEvent } from "./events.ts";
-import type { StoryTools } from "./StoryBoard.tsx";
+import { useRoughRead, type StoryTools } from "./StoryBoard.tsx";
 import type { Story, Voice, VoiceLine, VoiceState } from "@loranze/core/types";
 
 const GAP = 0.25;   // the breath between lines (packages/core/src/voice.ts)
@@ -55,6 +55,7 @@ export function VoiceBoard({ id, story, save }: { id: string; story: Story; save
   const { state, voices, progress, err, setErr } = useVoice(id);
   const sample = useSample();
   const [player, setPlayer] = useState(false);
+  const rough = useRoughRead(story.storyboard);
   if (!state) return <div className="board"><p className="muted">{err ?? "Opening the voice…"}</p></div>;
   const recordable = state.configured && state.toRecord > 0 && !progress;
   const record = () => api.recordVoice(id).catch((e) => setErr(e.message));
@@ -68,6 +69,9 @@ export function VoiceBoard({ id, story, save }: { id: string; story: Story; save
         <div><p className="muted small wizard-kicker">New video · step 3 of 3</p><h1>The voice</h1></div>
         <span className="grow" />
         {state.seconds > 0 && <span className="muted small">{state.seconds} s of voice</span>}
+        {rough.at
+          ? <button className="btn ghost" onClick={rough.stop}>■ Stop</button>
+          : <button className="btn ghost" disabled={!story.storyboard.lines.length} onClick={rough.play} title="The whole script read out with the Mac's own voices: free, rough, no recording">▶ Rough read</button>}
         <button className="btn ghost" disabled={!state.lines.some((l) => l.status === "recorded")} onClick={() => setPlayer(true)}
           title="The shots in order, with the voice and subtitles">▶ Play the storyboard</button>
         <button className="btn" onClick={() => api.stage(id, "characters").catch((e) => setErr(e.message))}
@@ -76,7 +80,8 @@ export function VoiceBoard({ id, story, save }: { id: string; story: Story; save
       </header>
       {!allRecorded && state.lines.length > 0 && <p className="muted small">The voice is optional. You can go on without it and record it any time later, from Story → The voice.</p>}
       {err && <p className="danger banner" onClick={() => setErr(null)}>{err}</p>}
-      {!state.configured && <p className="danger banner">No ElevenLabs key. Add <code>ELEVENLABS_API_KEY=…</code> to <code>~/Loranze/.env</code>, then come back.</p>}
+      {!state.configured && <p className="muted banner">No ElevenLabs key yet, so the real voices can't be recorded. <strong>▶ Rough read</strong> narrates the script with the Mac's own voices meanwhile. For the real ones, add <code>ELEVENLABS_API_KEY=…</code> to <code>~/Loranze/.env</code>.</p>}
+      {rough.at && <p className="small">Reading: <strong>{story.storyboard.lines.find((l) => l.id === rough.at!.line)?.who}</strong> “{story.storyboard.lines.find((l) => l.id === rough.at!.line)?.text}”</p>}
       {!state.lines.length && <p className="muted">The story has no script yet. Write it in the Story step first.</p>}
 
       {state.lines.length > 0 && (

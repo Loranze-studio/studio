@@ -1,23 +1,895 @@
 {
-  "template": 1,
-  "about": "The Toon Shorts character: a flat cartoon standee (huge white circle head, swappable face marks, bean shirt, stick limbs, ball hands) built from a look by styles/toon-shorts/character.py.",
-  "look": {
-    "build": ["slim", "regular", "round"],
-    "height": [0.8, 1.2],
-    "hair": ["bowl", "side", "spiky", "bun", "curly", "bald"],
-    "sleeves": ["short", "long"],
-    "details": ["buttons", "pocket", "tie", "stripe", "nametag"],
-    "lower": ["shorts", "trousers", "skirt"],
-    "extras": ["glasses", "moustache", "cap"]
+ "template": 5,
+ "about": "The Toon Shorts character: a flat 2.5D cartoon card (a big plain white head (never shaded or tinted), swappable face marks that slide when the head turns, one bean body about as wide as the head in drawn clothes (a shirt with shorts or trousers, or one long robe; plain or patterned cloth: pinstripes, lacing, checks; a cross-strap, a sash; seams, stitching, buttons, folds, soft rounded shading, a quiet scanned fabric), thin ink limbs with shoulder, elbow and hip joints, ball hands with prop sockets, long thin legs) in a fine warm-brown line, built from a look by styles/toon-shorts/character.py and acted with styles/toon-shorts/kit.py.",
+ "fields": [
+  {
+   "path": "build",
+   "kind": "one",
+   "list": [
+    "slim",
+    "regular",
+    "round"
+   ],
+   "default": "regular",
+   "group": "Body"
   },
-  "eyes": ["dots", "halflid", "ring", "happy", "closed"],
-  "brows": ["flat", "up", "angry", "sad", "smug"],
-  "mouths": ["line", "smile", "smirk", "o", "shout", "grin", "frown", "wavy"],
-  "poses": ["hips", "relaxed", "point", "wave", "shrug", "up"],
-  "expressions": {
-    "neutral": ["dots", "flat", "line"], "smug": ["halflid", "smug", "smirk"], "happy": ["happy", "up", "smile"],
-    "surprised": ["ring", "up", "o"], "shocked": ["ring", "up", "shout"], "angry": ["dots", "angry", "frown"],
-    "sad": ["dots", "sad", "frown"], "sceptical": ["halflid", "smug", "line"], "grin": ["happy", "up", "grin"],
-    "nervous": ["dots", "sad", "wavy"], "asleep": ["closed", "flat", "line"]
+  {
+   "path": "height",
+   "kind": "range",
+   "min": 0.8,
+   "max": 1.2,
+   "step": 0.05,
+   "default": 1,
+   "group": "Body",
+   "label": "height"
+  },
+  {
+   "path": "hair.style",
+   "kind": "one",
+   "list": [
+    "bowl",
+    "side",
+    "spiky",
+    "bun",
+    "curly",
+    "topknot",
+    "long",
+    "bald"
+   ],
+   "default": "bowl",
+   "group": "Hair"
+  },
+  {
+   "path": "hair.colour",
+   "kind": "colour",
+   "default": "#3b2416",
+   "group": "Hair",
+   "label": "colour"
+  },
+  {
+   "path": "outfit",
+   "kind": "one",
+   "list": [
+    "shirt",
+    "robe",
+    "dress"
+   ],
+   "default": "shirt",
+   "group": "Shirt",
+   "label": "outfit"
+  },
+  {
+   "path": "shirt.colour",
+   "kind": "colour",
+   "default": "palette",
+   "group": "Shirt",
+   "label": "colour"
+  },
+  {
+   "path": "shirt.sleeves",
+   "kind": "one",
+   "list": [
+    "short",
+    "long"
+   ],
+   "default": "short",
+   "group": "Shirt"
+  },
+  {
+   "path": "shirt.details",
+   "kind": "many",
+   "list": [
+    "buttons",
+    "pocket",
+    "tie",
+    "stripe",
+    "nametag",
+    "bib",
+    "patch",
+    "strap",
+    "sash"
+   ],
+   "group": "Shirt"
+  },
+  {
+   "path": "shirt.collar",
+   "kind": "colour",
+   "optional": true,
+   "default": "#ffffff",
+   "group": "Shirt",
+   "label": "collar"
+  },
+  {
+   "path": "shirt.fabric",
+   "kind": "one",
+   "list": "fabrics",
+   "default": "cotton",
+   "group": "Shirt",
+   "label": "fabric"
+  },
+  {
+   "path": "shirt.pattern",
+   "kind": "one",
+   "list": [
+    "plain",
+    "pinstripe",
+    "lacing",
+    "checks"
+   ],
+   "default": "plain",
+   "group": "Shirt",
+   "label": "pattern"
+  },
+  {
+   "path": "shirt.gloss",
+   "kind": "range",
+   "min": 0,
+   "max": 1,
+   "step": 0.05,
+   "default": 0,
+   "group": "Shirt",
+   "label": "gloss",
+   "detail": true,
+   "about": "how much the cloth shines where light glances off it: 0 matte paint, about 0.4 polished cotton or silk, 0.8-1 satin"
+  },
+  {
+   "path": "shirt.sheen",
+   "kind": "range",
+   "min": 0,
+   "max": 1,
+   "step": 0.05,
+   "default": 0,
+   "group": "Shirt",
+   "label": "sheen",
+   "detail": true,
+   "about": "a soft glow round the edges, deeper in the middle: velvet, brushed wool, a fuzzy knit"
+  },
+  {
+   "path": "lower.kind",
+   "kind": "one",
+   "list": [
+    "shorts",
+    "trousers",
+    "skirt"
+   ],
+   "default": "shorts",
+   "group": "Below"
+  },
+  {
+   "path": "lower.colour",
+   "kind": "colour",
+   "default": "#2b3a55",
+   "group": "Below",
+   "label": "colour"
+  },
+  {
+   "path": "lower.fabric",
+   "kind": "one",
+   "list": "fabrics",
+   "default": "denim",
+   "group": "Below",
+   "label": "fabric"
+  },
+  {
+   "path": "lower.gloss",
+   "kind": "range",
+   "min": 0,
+   "max": 1,
+   "step": 0.05,
+   "default": 0,
+   "group": "Lower",
+   "label": "gloss",
+   "detail": true,
+   "about": "how much the cloth shines where light glances off it: 0 matte paint, about 0.4 polished cotton or silk, 0.8-1 satin"
+  },
+  {
+   "path": "lower.sheen",
+   "kind": "range",
+   "min": 0,
+   "max": 1,
+   "step": 0.05,
+   "default": 0,
+   "group": "Lower",
+   "label": "sheen",
+   "detail": true,
+   "about": "a soft glow round the edges, deeper in the middle: velvet, brushed wool, a fuzzy knit"
+  },
+  {
+   "path": "extras",
+   "kind": "many",
+   "list": [
+    "glasses",
+    "moustache",
+    "cap",
+    "blush",
+    "lashes"
+   ],
+   "group": "Extras"
+  },
+  {
+   "path": "extra_colour",
+   "kind": "colour",
+   "default": "#c0392b",
+   "group": "Extras",
+   "label": "cap, tie & patch"
+  },
+  {
+   "path": "face",
+   "kind": "preset",
+   "from": "expressions",
+   "keys": [
+    "eyes",
+    "brows",
+    "mouth"
+   ],
+   "group": "Face"
+  },
+  {
+   "path": "face.eyes",
+   "kind": "one",
+   "list": "eyes",
+   "default": "dots",
+   "group": "Face",
+   "detail": true
+  },
+  {
+   "path": "face.brows",
+   "kind": "one",
+   "list": "brows",
+   "default": "flat",
+   "group": "Face",
+   "detail": true
+  },
+  {
+   "path": "face.mouth",
+   "kind": "one",
+   "list": "mouths",
+   "default": "smirk",
+   "group": "Face",
+   "detail": true
+  },
+  {
+   "path": "pose",
+   "kind": "one",
+   "list": "poses",
+   "default": "hips",
+   "group": "Pose"
+  },
+  {
+   "path": "ornaments",
+   "kind": "list",
+   "max": 12,
+   "group": "Ornaments",
+   "label": "ornaments",
+   "about": "decoration on the clothes, built from simple marks: each item is one mark repeated along a place, scattered over it, or set once. Combine items to make anything: a vine is a wave plus leaves along it, a crest is a ring with a star inside, a border is a band with dots on it. Leave empty for plain clothes.",
+   "fields": [
+    {
+     "path": "shape",
+     "kind": "one",
+     "list": [
+      "dot",
+      "ring",
+      "flower",
+      "leaf",
+      "star",
+      "diamond",
+      "heart",
+      "cross",
+      "line",
+      "wave",
+      "zigzag",
+      "scallop",
+      "band"
+     ],
+     "default": "dot",
+     "group": "",
+     "about": "the mark: line, wave, zigzag, scallop and band run along the place as one stroke; the rest are stamped"
+    },
+    {
+     "path": "place",
+     "kind": "one",
+     "list": [
+      "hem",
+      "neckline",
+      "waist",
+      "centre",
+      "border",
+      "chest",
+      "skirt",
+      "all"
+     ],
+     "default": "hem",
+     "group": "",
+     "about": "where on the clothes: a line (hem, neckline, waist, centre: down the front, border: round the edge) or an area (chest, skirt: the lower half, all)"
+    },
+    {
+     "path": "layout",
+     "kind": "one",
+     "list": [
+      "row",
+      "scatter",
+      "single"
+     ],
+     "default": "row",
+     "group": "",
+     "about": "row: evenly along the place; scatter: spread over it; single: one, at x and h"
+    },
+    {
+     "path": "count",
+     "kind": "range",
+     "min": 1,
+     "max": 40,
+     "step": 1,
+     "default": 8,
+     "group": "",
+     "about": "how many (for a stroke: how many waves or scallops along it)"
+    },
+    {
+     "path": "size",
+     "kind": "range",
+     "min": 0.3,
+     "max": 3,
+     "step": 0.1,
+     "default": 1,
+     "group": "",
+     "about": "1 is about a button's size"
+    },
+    {
+     "path": "x",
+     "kind": "range",
+     "min": -1,
+     "max": 1,
+     "step": 0.05,
+     "default": 0,
+     "group": "",
+     "about": "single: across the body as we see it, -1 its left edge to 1 its right"
+    },
+    {
+     "path": "h",
+     "kind": "range",
+     "min": 0,
+     "max": 1,
+     "step": 0.05,
+     "default": 0.5,
+     "group": "",
+     "about": "single: how far along or up the place, 0 to 1"
+    },
+    {
+     "path": "colour",
+     "kind": "colour",
+     "default": "#ffffff",
+     "group": ""
+    },
+    {
+     "path": "metal",
+     "kind": "range",
+     "min": 0,
+     "max": 1,
+     "step": 0.05,
+     "default": 0,
+     "group": "",
+     "about": "0 cloth or paint, 1 metal (gold, silver, brass thread or studs): it mirrors the light and glints"
+    },
+    {
+     "path": "roughness",
+     "kind": "range",
+     "min": 0.05,
+     "max": 1,
+     "step": 0.05,
+     "default": 0.5,
+     "group": "",
+     "about": "0.1 polished and mirror-like, 0.5 soft shine, 1 dull"
+    },
+    {
+     "path": "stitched",
+     "kind": "one",
+     "list": [
+      "yes",
+      "no"
+     ],
+     "default": "yes",
+     "group": "",
+     "about": "yes: embroidered (fine thread ridges catch the light); no: painted or printed flat"
+    }
+   ]
   }
+ ],
+ "aliases": {
+  "hair": "hair.style",
+  "shirt": "shirt.colour",
+  "lower": "lower.kind",
+  "sleeves": "shirt.sleeves",
+  "details": "shirt.details",
+  "extra_color": "extra_colour",
+  "hair.color": "hair.colour",
+  "shirt.color": "shirt.colour",
+  "shirt.collar_color": "shirt.collar",
+  "lower.color": "lower.colour",
+  "colours.hair": "hair.colour",
+  "colours.shirt": "shirt.colour",
+  "colours.top": "shirt.colour",
+  "colours.body": "shirt.colour",
+  "colours.lower": "lower.colour",
+  "colours.bottom": "lower.colour",
+  "colours.trousers": "lower.colour",
+  "colours.legs": "lower.colour",
+  "colours.cap": "extra_colour",
+  "colours.hat": "extra_colour",
+  "colours.extra": "extra_colour",
+  "colours.accent": "extra_colour",
+  "colors.hair": "hair.colour",
+  "colors.shirt": "shirt.colour",
+  "colors.top": "shirt.colour",
+  "colors.body": "shirt.colour",
+  "colors.lower": "lower.colour",
+  "colors.bottom": "lower.colour",
+  "colors.trousers": "lower.colour",
+  "colors.legs": "lower.colour",
+  "colors.cap": "extra_colour",
+  "colors.hat": "extra_colour",
+  "colors.extra": "extra_colour",
+  "colors.accent": "extra_colour"
+ },
+ "palette": [
+  "#f2551e",
+  "#2f6fd6",
+  "#3aa35b",
+  "#8e44ad",
+  "#e2b13c",
+  "#d63a6b",
+  "#1f9e9a",
+  "#6b7a3a"
+ ],
+ "starters": [
+  {
+   "build": "regular",
+   "height": 1,
+   "hair": {
+    "style": "bowl",
+    "colour": "#3b2416"
+   },
+   "shirt": {
+    "colour": "#f2551e",
+    "sleeves": "short",
+    "details": [
+     "bib"
+    ]
+   },
+   "lower": {
+    "kind": "shorts",
+    "colour": "#2b3a55"
+   },
+   "face": {
+    "eyes": "dots",
+    "brows": "up",
+    "mouth": "smile"
+   },
+   "pose": "hips"
+  },
+  {
+   "build": "slim",
+   "height": 0.92,
+   "hair": {
+    "style": "spiky",
+    "colour": "#d9a441"
+   },
+   "shirt": {
+    "colour": "#8e44ad",
+    "sleeves": "long",
+    "details": [
+     "pocket"
+    ]
+   },
+   "lower": {
+    "kind": "trousers",
+    "colour": "#4a3b2a"
+   },
+   "face": {
+    "eyes": "halflid",
+    "brows": "smug",
+    "mouth": "smirk"
+   },
+   "pose": "relaxed"
+  },
+  {
+   "build": "round",
+   "height": 1.08,
+   "hair": {
+    "style": "side",
+    "colour": "#1c1c1c"
+   },
+   "shirt": {
+    "colour": "#1f9e9a",
+    "sleeves": "short",
+    "details": [
+     "stripe"
+    ]
+   },
+   "lower": {
+    "kind": "shorts",
+    "colour": "#3c4a2e"
+   },
+   "face": {
+    "eyes": "dots",
+    "brows": "flat",
+    "mouth": "line"
+   },
+   "pose": "point"
+  },
+  {
+   "build": "regular",
+   "height": 1,
+   "hair": {
+    "style": "curly",
+    "colour": "#b5462b"
+   },
+   "shirt": {
+    "colour": "#2f6fd6",
+    "sleeves": "long",
+    "details": [
+     "tie"
+    ]
+   },
+   "lower": {
+    "kind": "trousers",
+    "colour": "#2b3a55"
+   },
+   "face": {
+    "eyes": "dots",
+    "brows": "up",
+    "mouth": "smile"
+   },
+   "pose": "hips"
+  },
+  {
+   "build": "slim",
+   "height": 0.92,
+   "hair": {
+    "style": "bun",
+    "colour": "#7a5230"
+   },
+   "shirt": {
+    "colour": "#e2b13c",
+    "sleeves": "short",
+    "details": [
+     "bib"
+    ]
+   },
+   "lower": {
+    "kind": "shorts",
+    "colour": "#4a3b2a"
+   },
+   "face": {
+    "eyes": "halflid",
+    "brows": "smug",
+    "mouth": "smirk"
+   },
+   "pose": "relaxed"
+  },
+  {
+   "build": "round",
+   "height": 1.08,
+   "hair": {
+    "style": "bowl",
+    "colour": "#3b2416"
+   },
+   "shirt": {
+    "colour": "#6b7a3a",
+    "sleeves": "long",
+    "details": [
+     "pocket"
+    ]
+   },
+   "lower": {
+    "kind": "trousers",
+    "colour": "#3c4a2e"
+   },
+   "face": {
+    "eyes": "dots",
+    "brows": "flat",
+    "mouth": "line"
+   },
+   "pose": "point"
+  }
+ ],
+ "eyes": [
+  "dots",
+  "halflid",
+  "ring",
+  "happy",
+  "closed",
+  "wink",
+  "squint",
+  "sideeye",
+  "squeeze"
+ ],
+ "brows": [
+  "flat",
+  "up",
+  "angry",
+  "sad",
+  "smug",
+  "worried",
+  "raised"
+ ],
+ "mouths": [
+  "line",
+  "smile",
+  "smirk",
+  "o",
+  "shout",
+  "grin",
+  "frown",
+  "wavy",
+  "laugh",
+  "teeth",
+  "open",
+  "grimace"
+ ],
+ "poses": [
+  "hips",
+  "relaxed",
+  "point",
+  "wave",
+  "shrug",
+  "up",
+  "cheer",
+  "fist",
+  "think",
+  "facepalm",
+  "present",
+  "hold",
+  "cross",
+  "point_up",
+  "reach",
+  "pray",
+  "scared"
+ ],
+ "emotes": [
+  "sweat",
+  "blush",
+  "anger"
+ ],
+ "example": {
+  "build": "regular",
+  "height": 0.9,
+  "hair": {
+   "style": "curly",
+   "colour": "#6b3e1f"
+  },
+  "shirt": {
+   "colour": "#2f6fd6",
+   "collar": "#ffffff",
+   "sleeves": "short",
+   "details": [
+    "pocket"
+   ]
+  },
+  "lower": {
+   "kind": "trousers",
+   "colour": "#2f6fd6"
+  },
+  "extras": [
+   "cap"
+  ],
+  "extra_colour": "#d62b2b",
+  "face": {
+   "eyes": "happy",
+   "brows": "up",
+   "mouth": "grin"
+  },
+  "pose": "hips"
+ },
+ "expressions": {
+  "neutral": [
+   "dots",
+   "flat",
+   "line"
+  ],
+  "smug": [
+   "halflid",
+   "smug",
+   "smirk"
+  ],
+  "happy": [
+   "happy",
+   "up",
+   "smile"
+  ],
+  "surprised": [
+   "ring",
+   "up",
+   "o"
+  ],
+  "shocked": [
+   "ring",
+   "up",
+   "shout"
+  ],
+  "angry": [
+   "dots",
+   "angry",
+   "frown"
+  ],
+  "sad": [
+   "dots",
+   "sad",
+   "frown"
+  ],
+  "sceptical": [
+   "halflid",
+   "smug",
+   "line"
+  ],
+  "grin": [
+   "happy",
+   "up",
+   "grin"
+  ],
+  "nervous": [
+   "dots",
+   "sad",
+   "wavy"
+  ],
+  "asleep": [
+   "closed",
+   "flat",
+   "line"
+  ],
+  "giggle": [
+   "squint",
+   "up",
+   "teeth"
+  ],
+  "cackle": [
+   "squeeze",
+   "angry",
+   "grimace"
+  ],
+  "snicker": [
+   "squint",
+   "smug",
+   "grimace"
+  ],
+  "strain": [
+   "squeeze",
+   "worried",
+   "grimace"
+  ],
+  "laugh": [
+   "happy",
+   "up",
+   "laugh"
+  ],
+  "wink": [
+   "wink",
+   "smug",
+   "smirk"
+  ],
+  "cheeky": [
+   "sideeye",
+   "smug",
+   "smirk"
+  ],
+  "scheming": [
+   "halflid",
+   "angry",
+   "grin"
+  ],
+  "determined": [
+   "dots",
+   "angry",
+   "line"
+  ],
+  "worried": [
+   "dots",
+   "worried",
+   "wavy"
+  ],
+  "embarrassed": [
+   "closed",
+   "worried",
+   "teeth"
+  ],
+  "proud": [
+   "closed",
+   "up",
+   "smile"
+  ],
+  "excited": [
+   "ring",
+   "up",
+   "open"
+  ],
+  "bored": [
+   "halflid",
+   "flat",
+   "line"
+  ],
+  "delighted": [
+   "happy",
+   "up",
+   "teeth"
+  ],
+  "suspicious": [
+   "sideeye",
+   "flat",
+   "line"
+  ],
+  "terrified": [
+   "ring",
+   "worried",
+   "shout"
+  ],
+  "cringe": [
+   "squint",
+   "worried",
+   "teeth"
+  ],
+  "talking": [
+   "dots",
+   "up",
+   "open"
+  ]
+ },
+ "fabrics": [
+  "cotton",
+  "poplin",
+  "linen",
+  "knit",
+  "wool",
+  "denim",
+  "dark_denim",
+  "corduroy",
+  "twill"
+ ],
+ "fabric_scans": {
+  "about": "Real scanned fabric (Poly Haven, CC0) painted into the flat shapes as their texture, tinted by the look's colour. Each is fetched once into the Loranze library (library/textures) and reused; if it can't be fetched the template paints its own procedural weave instead. tile_m: how wide one scan is on a 2.4 m character (exaggerated so each thread is 2-4 cm and reads on screen); strength: how far the weave's light and dark swing around the paint colour (kept low: the reference's cloth reads as smooth paint; detail comes from drawn seams, stitching, folds and shading) (the scan's own contrast is measured and scaled to this).",
+  "cotton": {
+   "polyhaven": "rough_linen",
+   "tile_m": 10,
+   "strength": 0.078
+  },
+  "poplin": {
+   "polyhaven": "waffle_pique_cotton",
+   "tile_m": 7,
+   "strength": 0.072
+  },
+  "linen": {
+   "polyhaven": "hessian_380",
+   "tile_m": 6,
+   "strength": 0.078
+  },
+  "knit": {
+   "polyhaven": "knitted_fleece",
+   "tile_m": 6,
+   "strength": 0.084
+  },
+  "wool": {
+   "polyhaven": "poly_wool_herringbone",
+   "tile_m": 6,
+   "strength": 0.084
+  },
+  "denim": {
+   "polyhaven": "denmin_fabric_02",
+   "tile_m": 4.4,
+   "strength": 0.102
+  },
+  "dark_denim": {
+   "polyhaven": "denim_fabric",
+   "tile_m": 4.0,
+   "strength": 0.09
+  },
+  "corduroy": {
+   "polyhaven": "ribbed_corduroy",
+   "tile_m": 6,
+   "strength": 0.09
+  },
+  "twill": {
+   "polyhaven": "denim_fabric_05",
+   "tile_m": 9,
+   "strength": 0.072
+  }
+ },
+ "cap_fabric": "twill"
 }

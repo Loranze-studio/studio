@@ -43,8 +43,6 @@ export interface StyleCard {
   name: string;
   about: string;
   dims: Dim[];
-  /** the frame it's made for: 9:16, 16:9 or 1:1 */
-  frame: string;
   /** a few of its colours, for the swatch */
   colours: string[];
 }
@@ -117,6 +115,10 @@ export interface StageState {
   stage: Stage;
   done: boolean;
   needs: string[];
+  /** every stage before it is done: it can be opened (the work goes step by step) */
+  open: boolean;
+  /** when it can't: the first stage before it still to finish */
+  waitsFor?: Stage;
 }
 
 // ---------- the story ----------
@@ -138,6 +140,8 @@ export interface Brief {
   catch: string;
   seconds: number | null;
   notes: string;
+  /** A long idea from the new-project form (notes, a pasted script), kept whole: the story is built on it. */
+  research?: string;
   hooks: string[];
   hook: string;
   topics: TopicCard[];
@@ -160,7 +164,28 @@ export interface StoryShot {
   lines: string[];
   /** a shot somewhere other than its scene's set */
   set?: string | null;
+  /** a rough sketch of the shot, drawn by Loranze AI: a few shapes in a 0-100 frame (the Story page draws them in pencil) */
+  sketch?: SketchShape[];
+  /** the words or the camera were changed by hand since the sketch was drawn: it's out of date (not sent to the
+   * builders) until Loranze AI redraws it */
+  sketchStale?: boolean;
+  /** what we hear besides the lines: effects, the music's cue ("door creaks; music drops out") */
+  sound?: string;
 }
+
+/** One shape of a shot's sketch. x and y go 0-100 across and down the frame, whatever its shape. */
+export type SketchShape =
+  | { t: "ground"; y: number }
+  | { t: "figure"; x: number; y: number; h: number; label?: string; pose?: "stand" | "walk" | "run" | "point" | "cheer" | "sit" | "fall"; face?: "left" | "right" | "front" }
+  | { t: "head"; x: number; y: number; r: number; label?: string; mood?: "happy" | "sad" | "surprised" | "neutral" | "angry" | "scared" }
+  | { t: "box"; x: number; y: number; w: number; h: number; label?: string; fill?: SketchFill }
+  | { t: "circle"; x: number; y: number; r: number; label?: string; fill?: SketchFill }
+  | { t: "line" | "arrow"; x1: number; y1: number; x2: number; y2: number }
+  | { t: "text"; x: number; y: number; text: string }
+  | { t: "sun"; x: number; y: number }
+  | { t: "cloud"; x: number; y: number; w: number }
+  | { t: "path"; d: string; fill?: SketchFill };
+export type SketchFill = "none" | "accent" | "mark" | "warm" | "fresh" | "ink";
 
 export interface Scene {
   id: string;
@@ -180,6 +205,21 @@ export interface Storyboard {
   sets: Entry[];
   scenes: Scene[];
   lines: Line[];
+}
+
+/** One exchange with Loranze AI on the Story page, kept in story/chat.json. */
+export interface StoryChatTurn {
+  message: string;
+  /** the hook that was active: each hook is a version of the story with its own conversation */
+  hook?: string;
+  at: string;
+  steps: string[];
+  reply: string;
+  /** it changed the board */
+  updated?: boolean;
+  error?: string | null;
+  ms?: number;
+  done?: boolean;
 }
 
 export interface Story {
@@ -218,36 +258,48 @@ export interface Item {
 
 // ---------- characters ----------
 
-export interface Look {
-  build: string;
-  height: number;
-  hair: { style: string; colour: string };
-  shirt: { colour: string; sleeves: string; details: string[]; collar?: string };
-  lower: { kind: string; colour: string };
-  extras: string[];
-  extra_colour: string;
-  face: { eyes: string; brows: string; mouth: string };
-  pose: string;
+/** A character's look: whatever fields its style's template reads (declared in styles/<style>/character.json). Loranze
+ *  checks it against those fields and never needs to know what they mean. */
+export type Look = Record<string, unknown>;
+
+/** One field of a style's look, as its character.json declares it. `list` is the choices or the name of one of the
+ *  vocabulary's lists ("eyes"); "palette" as a colour's default picks from the style's palette per character. A
+ *  "preset" sets several fields at once from a named table (`from`, e.g. expressions -> [eyes, brows, mouth]). */
+export interface LookField {
+  path: string;
+  kind: "one" | "many" | "colour" | "range" | "preset" | "list";
+  group: string;
+  /** what the field is for (shown to the AI) */
+  about?: string;
+  /** a "list": the fields of each item (checked like a look's own), and at most `max` items */
+  fields?: LookField[];
+  label?: string;
+  list?: string[] | string;
+  default?: unknown;
+  optional?: boolean;
+  min?: number;
+  max?: number;
+  step?: number;
+  from?: string;
+  keys?: string[];
+  /** shown folded away in the editor (fine control under a preset) */
+  detail?: boolean;
 }
 
-/** styles/<style>/character.json: what the character template can build. */
+/** styles/<style>/character.json: what the style's character template can build. */
 export interface Vocabulary {
   style: string;
-  look: {
-    build: string[];
-    height: [number, number];
-    hair: string[];
-    sleeves: string[];
-    details: string[];
-    lower: string[];
-    extras: string[];
-  };
-  eyes: string[];
-  brows: string[];
-  mouths: string[];
-  poses: string[];
-  /** a named face: [eyes, brows, mouth] */
-  expressions: Record<string, [string, string, string]>;
+  about?: string;
+  /** one whole look in the exact shape the style's template reads (shown to the AI) */
+  example?: unknown;
+  fields: LookField[];
+  /** other ways a look may be written (the AI's words): "colours.top" -> "shirt.colour" */
+  aliases?: Record<string, string>;
+  palette?: string[];
+  /** starting looks, one per character in turn, so no two start the same */
+  starters?: Look[];
+  /** the style's named lists and tables (eyes, poses, expressions…), referred to by fields */
+  [list: string]: unknown;
 }
 
 export interface OtherVideo {
@@ -279,7 +331,8 @@ export interface LibraryEntry {
 
 export interface CastState {
   cast: CastMember[];
-  vocab: Omit<Vocabulary, "style">;
+  /** the style's look fields and its named lists (for the editor) */
+  vocab: { fields: LookField[]; palette?: string[]; about?: string; [list: string]: unknown };
   library: LibraryEntry[];
   selected: string | null;
   ai: boolean;
@@ -357,6 +410,8 @@ export interface AnimateLine {
   text?: string;
   start: number;
   seconds: number | null;
+  /** each spoken word's time from the SHOT's start (from the recording), so actions can land on words */
+  words?: Word[];
 }
 
 export interface AnimateShot {
@@ -369,6 +424,10 @@ export interface AnimateShot {
   what: string;
   camera: string;
   seconds: number;
+  /** the storyboard sketch in words (who's where, how big, facing, moods, movement): the director's framing */
+  storyboard: string;
+  /** what we hear besides the words */
+  sound: string;
   lines: AnimateLine[];
   made: boolean;
   making: boolean;
@@ -389,6 +448,8 @@ export interface AnimateState {
   shots: AnimateShot[];
   fps: number;
   queue: AnimateQueue | null;
+  /** the video's music file (audio/music.*), heard when a shot plays and in the render; null: no music */
+  music?: string | null;
 }
 
 // ---------- the Studio stage: Render all ----------

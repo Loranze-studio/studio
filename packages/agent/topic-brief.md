@@ -23,7 +23,7 @@ unconfirmed. When the user picks a topic on the board, Loranze moves on by itsel
 ## Scoring each topic (1-5, be honest; not everything is a 5)
 - **hook:** how strong the curiosity is in the first 2 seconds (a surprising picture, a question you must hear
   answered).
-- **style:** how well it suits this project's style (below): can it be told with a few cartoon characters acting in
+- **style:** how well it suits this project's style (below): can it be told with a few characters acting in
   a few real-feeling places, showing rather than listing?
 - **demand:** evidence people want it now: similar videos doing well, questions being asked, something topical.
 

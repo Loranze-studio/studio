@@ -48,12 +48,14 @@ export function listStyles(): StyleCard[] {
     .map((d): StyleCard => {
       const j = readJson<Partial<StyleCard>>(path.join(stylesDir(), d, "style.json"), {});
       const dims = (Array.isArray(j.dims) ? j.dims : []).filter((x): x is Dim => x === "2d" || x === "3d");
-      return { id: d, name: String(j.name ?? d), about: String(j.about ?? ""), dims: dims.length ? dims : ["3d" as Dim], frame: FRAMES.includes(String(j.frame)) ? String(j.frame) : "9:16",
+      return { id: d, name: String(j.name ?? d), about: String(j.about ?? ""), dims: dims.length ? dims : ["3d" as Dim],
         colours: (Array.isArray(j.colours) ? j.colours : []).map(String).slice(0, 4) };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 export const FRAMES = ["9:16", "16:9", "1:1"];
+/** The style a project gets when none is chosen. */
+export const DEFAULT_STYLE = "toon-shorts";
 
 // ---------- types of video (formats/<id>/format.json) ----------
 
@@ -112,11 +114,11 @@ export function cleanOptions(o: unknown): VideoOptions | undefined {
   };
 }
 
-export function createProject({ title, style = "toon-shorts", frame = "9:16", fps = 24, options, videoType }: { title?: string; style?: string; frame?: string; fps?: number; options?: unknown; videoType?: unknown }) {
+export function createProject({ title, style = DEFAULT_STYLE, frame = "9:16", fps = 24, options, videoType }: { title?: string; style?: string; frame?: string; fps?: number; options?: unknown; videoType?: unknown }) {
   const opts = cleanOptions(options);
   // no title: the first line of the idea (the story's wizard renames it after its topic)
   title = String(title ?? "").trim() || opts?.idea.split("\n")[0]!.trim().slice(0, 80) || "Untitled video";
-  if (!/^[a-z0-9-]+$/.test(style)) style = "toon-shorts";
+  if (!/^[a-z0-9-]+$/.test(style)) style = DEFAULT_STYLE;
   if (!FRAMES.includes(frame)) frame = "9:16";
   // a new video always has a type: the one asked for, else the first (Explainer)
   const type = readVideoType(typeof videoType === "string" ? videoType : null) ?? listVideoTypes()[0] ?? null;

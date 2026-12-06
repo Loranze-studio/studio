@@ -83,7 +83,7 @@ export function NewVideo({ onMade, theme }: { onMade: (id: string) => void; them
 
   const shown = (styles ?? []).filter((s) => s.dims.includes(d.dim));
   const style = shown.find((s) => s.id === d.style);
-  const pickStyle = (s: StyleCard) => set({ style: s.id, frame: s.frame });
+  const pickStyle = (s: StyleCard) => set({ style: s.id });   // the frame is the video's own setting, not the style's
   // a 2D/3D switch keeps the style if it has both, else takes the first of the other kind
   useEffect(() => { if (styles && !style && shown[0]) pickStyle(shown[0]); }, [styles, d.dim]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -100,11 +100,13 @@ export function NewVideo({ onMade, theme }: { onMade: (id: string) => void; them
       onMade(p.id);
     } catch (x) { setErr((x as Error).message); setBusy(false); }
   };
-  /** An idea from Surprise me: its text, its type, and its length (Auto when it's the type's own, else the nearest). */
+  /** An idea from Surprise me: what it is, why it's trending, who's watching; its type; its length (Auto when it's
+   * the type's own, else the nearest). The next step (the story) researches the facts. */
   const takeIdea = (c: IdeaCard) => {
     const t = types?.find((x) => x.id === c.type);
     const near = LENGTHS.filter((l) => l.s).reduce((a, b) => (Math.abs(b.s - c.seconds) < Math.abs(a.s - c.seconds) ? b : a));
-    set({ idea: c.idea, type: t ? t.id : d.type, ...(t ? { frame: t.frame } : {}), length: t && c.seconds === t.length ? 0 : near.s });
+    const text = [c.idea.trim(), c.why && `Why now: ${c.why}`, c.audience && `Who's watching: ${c.audience}`].filter(Boolean).join("\n\n");
+    set({ idea: text, type: t ? t.id : d.type, ...(t ? { frame: t.frame } : {}), length: t && c.seconds === t.length ? 0 : near.s });
     setSurprise(false);
     requestAnimationFrame(() => { box.current?.scrollIntoView({ block: "center", behavior: "smooth" }); box.current?.focus(); });
   };
@@ -161,7 +163,7 @@ export function NewVideo({ onMade, theme }: { onMade: (id: string) => void; them
             {shown.map((s) => (
               <motion.button key={s.id} type="button" role="radio" aria-checked={s.id === d.style} className={`nv-style ${s.id === d.style ? "on" : ""}`} onClick={() => pickStyle(s)}
                 whileHover={{ y: -2, transition: SPRING.soft }} whileTap={{ scale: 0.985, transition: SPRING.snappy }}>
-                <span className="nv-style-head"><Swatch colours={s.colours} /><strong>{s.name}</strong><span className="tag">{s.frame}</span></span>
+                <span className="nv-style-head"><Swatch colours={s.colours} /><strong>{s.name}</strong></span>
                 <span className="muted small">{s.about}</span>
               </motion.button>
             ))}
@@ -176,7 +178,6 @@ export function NewVideo({ onMade, theme }: { onMade: (id: string) => void; them
           <div className="pills">
             {FRAMES.map((f) => <Pill key={f.v} on={d.frame === f.v} onClick={() => set({ frame: f.v })} title={f.hint}><span className={`nv-frame f${f.v.replace(":", "x")}`} aria-hidden="true" />{f.label}</Pill>)}
           </div>
-          <Collapse open={!!style && d.frame !== style!.frame}><p className="muted small nv-note">{style?.name} is made for {style?.frame}; other frames work, but its cameras are tuned for {style?.frame}.</p></Collapse>
         </fieldset>
         <fieldset className="nv-field">
           <legend className="label">Length</legend>

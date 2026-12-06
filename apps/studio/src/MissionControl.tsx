@@ -1,7 +1,7 @@
 // Mission Control: what is being made for a video, read only from the project folder's production/ record
 // (packages/core/src/production.ts) and the stage files, so it can never disagree with the work.
-// - PageBar: the bar across the top of every screen. Inside a project, its pages in the work's order (Overview, then
-//   the five stages), each with its state: work running there, ready, or still to do.
+// - PageBar: the bar across the top of every screen. Inside a stage: the way back to the Overview and the stage
+//   you're in, with its state (the Overview is where you move between stages).
 // - Overview: the project's home page (OpenMontage's board, the Loranze way): the stages, what's next, the script,
 //   the shots, the video, and beside them what runs now, what finished and everything that happened.
 import { useEffect, useState } from "react";
@@ -9,7 +9,7 @@ import { api } from "./api.ts";
 import { onEvent } from "./events.ts";
 import { STAGE_NAMES } from "./StageBar.tsx";
 import { ThemeToggle } from "./theme.tsx";
-import { Slider, Swap } from "./motion.tsx";
+import { AnimatePresence, SPRING, Slider, Swap, motion } from "./motion.tsx";
 import { Activity, Connections, tokens, TypeCard, Usage } from "./MissionPages.tsx";
 import type { AnimateState, Production, RenderState, Stage, Story, ThemeMode, TypeReport, Work } from "@loranze/core/types";
 
@@ -59,19 +59,20 @@ const took = (w: Work) => {
 export const money = (usd: number) => (usd ? `$${usd < 1 ? usd.toFixed(3) : usd.toFixed(2)}` : "$0");
 
 type StageState3 = "working" | "ready" | "todo";
-type StageLook = { stage: Stage; state: StageState3; needs: string[]; running: Work[]; last: Work | undefined };
+type StageLook = { stage: Stage; state: StageState3; needs: string[]; running: Work[]; last: Work | undefined; open: boolean; waitsFor?: Stage };
 export function stageLooks(prod: Production): StageLook[] {
   return prod.stages.map((s) => {
     const running = prod.running.filter((w) => w.stage === s.stage);
-    return { stage: s.stage, state: running.length ? "working" : s.done ? "ready" : "todo", needs: s.needs, running, last: prod.recent.find((w) => w.stage === s.stage) };
+    return { stage: s.stage, state: running.length ? "working" : s.done ? "ready" : "todo", needs: s.needs, running, last: prod.recent.find((w) => w.stage === s.stage), open: s.open ?? true, waitsFor: s.waitsFor };
   });
 }
 
 /** One colour per petal, clockwise from the top: pink, amber, meadow, mint, cloud blue, violet (as the web Loranze). */
 const PETALS = ["#ff78c5", "#ffd05b", "#8fd06a", "#9bf1cd", "#bfe1fb", "#7458d0"];
 
-/** Loranze's mark: a six-petal flower in colourful petals on a sky-blue tile, its centre see-through, outlined in white. */
-export function LogoMark({ size = 26 }: { size?: number }) {
+/** Loranze's mark: a six-petal flower in colourful petals on a sky-blue tile, its centre see-through, outlined in white.
+ * `spin`: Loranze's loading sign: the flower turns inside the tile, the tile stays still (Loranze AI at work). */
+export function LogoMark({ size = 26, spin = false }: { size?: number; spin?: boolean }) {
   return (
     <svg className="brand-mark" width={size} height={size} style={{ width: size, height: size }} viewBox="0 0 40 40" aria-hidden="true">
       <defs>
@@ -80,12 +81,17 @@ export function LogoMark({ size = 26 }: { size?: number }) {
       </defs>
       <rect x="1" y="1" width="38" height="38" rx="12" fill="url(#loranze-mark)" />
       <g mask="url(#loranze-mark-centre)">
-        {PETALS.map((fill, i) => <ellipse key={i} cx="20" cy="12.5" rx="4.6" ry="6.4" fill={fill} stroke="#fff" strokeWidth="1.2" transform={`rotate(${i * 60} 20 20)`} />)}
+        <g className={spin ? "logo-spin" : undefined}>
+          {PETALS.map((fill, i) => <ellipse key={i} cx="20" cy="12.5" rx="4.6" ry="6.4" fill={fill} stroke="#fff" strokeWidth="1.2" transform={`rotate(${i * 60} 20 20)`} />)}
+        </g>
       </g>
       <circle cx="20" cy="20" r="3.8" fill="none" stroke="#fff" strokeWidth="1.2" />
     </svg>
   );
 }
+
+/** Loranze AI is working: the logo with its flower turning. Use it wherever Loranze AI is busy. */
+export const LoranzeLoading = ({ size = 16 }: { size?: number }) => <LogoMark size={size} spin />;
 
 /** Loranze's mark and name. */
 export function Brand({ onClick, big }: { onClick?: () => void; big?: boolean }) {
@@ -126,21 +132,19 @@ export function PageBar({ title, stage, overview, prod, theme, onHome, onOvervie
         <>
           <span className="pb-sep" aria-hidden="true">/</span>
           <span className="pb-title" title={title}>{title}</span>
-          <nav className="pb-tabs" aria-label="Pages">
-            <button className={`pb-tab ${overview ? "on" : ""}`} aria-current={overview ? "page" : undefined} onClick={onOverview} disabled={busy}>
-              {overview && <Slider group="pb-tab" />}<span className="pb-label">Overview</span>
-            </button>
-            {looks.map((s) => {
-              const on = !overview && s.stage === stage;
-              return (
-                <button key={s.stage} className={`pb-tab ${on ? "on" : ""}`} aria-current={on ? "page" : undefined} disabled={busy}
-                  onClick={() => onStage?.(s.stage)}
-                  title={s.state === "working" ? `Working: ${s.running.map((w) => w.label).join(", ")}` : s.state === "ready" ? "Ready" : `Needs: ${s.needs.join(", ")}`}>
-                  {on && <Slider group="pb-tab" />}<StateDot state={s.state} /><span className="pb-label">{STAGE_NAMES[s.stage]}</span>
-                </button>
-              );
-            })}
-          </nav>
+          {/* no stage tabs: the Overview is where you move between stages; inside one, the way back and where you are */}
+          <AnimatePresence mode="popLayout">
+          {!overview && stage && (
+            <motion.nav key="stage" className="pb-tabs" aria-label="Pages" initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0, transition: SPRING.soft }} exit={{ opacity: 0, x: -10, transition: { duration: 0.12 } }}>
+              <button className="pb-tab" onClick={onOverview} disabled={busy} title="Back to the project's overview: every stage, what's next">
+                <span className="pb-label">← Overview</span>
+              </button>
+              <span className="pb-tab on" aria-current="page">
+                <Slider group="pb-tab" />{looks.find((x) => x.stage === stage) && <StateDot state={looks.find((x) => x.stage === stage)!.state} />}<Swap id={stage} className="pb-label">{STAGE_NAMES[stage]}</Swap>
+              </span>
+            </motion.nav>
+          )}
+          </AnimatePresence>
         </>
       )}
       <span className="grow" />
@@ -155,6 +159,10 @@ export function PageBar({ title, stage, overview, prod, theme, onHome, onOvervie
     </header>
   );
 }
+
+const Lock = () => (
+  <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-label="Locked"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" /></svg>
+);
 
 /** One piece of running work: what, how far, what it's doing now. */
 function Running({ w }: { w: Work }) {
@@ -209,13 +217,15 @@ export function Overview({ id, title, prod, frame, onStage }: { id: string; titl
   const all = shots?.shots ?? [];
   const seconds = Math.round(sb?.scenes.reduce((t, sc) => t + sc.shots.reduce((u, x) => u + x.seconds, 0), 0) ?? 0);
   const next = looks.find((s) => s.state === "todo");
+  /** step by step: a stage opens once every stage before it is done */
+  const can = (st: Stage) => { const l = looks.find((x) => x.stage === st); return !l || l.open; };
   const vertical = (frame ?? "9:16") === "9:16";
   const lineOf = Object.fromEntries((sb?.lines ?? []).map((l) => [l.id, l]));
   const who: Record<string, string> = Object.fromEntries((sb?.cast ?? []).map((c) => [c.id, c.name ?? c.id]));
   const final = render?.final;
   const video = final && (
     <section className="card ov-video">
-      <div className="card-head"><h3>The video</h3><span className="muted small">{final.at ? `rendered ${ago(final.at)}` : ""}</span><span className="grow" /><button className="btn-text" onClick={() => onStage("studio")}>Studio →</button></div>
+      <div className="card-head"><h3>The video</h3><span className="muted small">{final.at ? `rendered ${ago(final.at)}` : ""}</span><span className="grow" />{can("studio") && <button className="btn-text" onClick={() => onStage("studio")}>Studio →</button>}</div>
       <video key={final.url} src={final.url} controls playsInline preload="metadata" className={vertical ? "tall" : ""} />
     </section>
   );
@@ -267,14 +277,16 @@ export function Overview({ id, title, prod, frame, onStage }: { id: string; titl
         <>
       <ol className="ov-rail" aria-label="Stages">
         {looks.map((s, i) => (
-          <li key={s.stage} className={`ov-node ${s.state} ${s.stage === prod.stage ? "here" : ""}`}>
-            <button onClick={() => onStage(s.stage)} title={`Open ${STAGE_NAMES[s.stage]}`}>
-              <span className="ov-node-dot">{s.state === "ready" ? "✓" : s.state === "working" ? "" : i + 1}</span>
+          <li key={s.stage} className={`ov-node ${s.state} ${s.stage === prod.stage ? "here" : ""} ${s.open ? "" : "locked"}`}>
+            <button onClick={() => onStage(s.stage)} disabled={!s.open}
+              title={s.open ? `Open ${STAGE_NAMES[s.stage]}` : `Opens once ${STAGE_NAMES[s.waitsFor!]} is done`}>
+              <span className="ov-node-dot">{s.state === "ready" ? "✓" : s.state === "working" ? "" : !s.open ? <Lock /> : i + 1}</span>
               <span className="ov-node-name">{STAGE_NAMES[s.stage]}</span>
               <span className="ov-node-sub">
                 {s.state === "working" ? s.running.map((w) => w.label + (w.progress ? ` · ${w.progress.done}/${w.progress.total}` : "")).join(", ")
                   : s.state === "ready" ? (s.last ? `${s.last.label} ${STATUS[s.last.status]} ${ago(s.last.ended)}` : HOW[s.stage])
-                    : `Needs ${s.needs.slice(0, 2).join(", ")}${s.needs.length > 2 ? ` +${s.needs.length - 2}` : ""}`}
+                    : !s.open ? `After ${STAGE_NAMES[s.waitsFor!]}`
+                      : `Needs ${s.needs.slice(0, 2).join(", ")}${s.needs.length > 2 ? ` +${s.needs.length - 2}` : ""}`}
               </span>
             </button>
           </li>
@@ -304,7 +316,7 @@ export function Overview({ id, title, prod, frame, onStage }: { id: string; titl
 
           {all.length > 0 && (
             <section className="card">
-              <div className="card-head"><h3>Shots</h3><span className="muted small">{all.filter((s) => s.animated).length} of {all.length} animated</span><span className="grow" /><button className="btn-text" onClick={() => onStage("animate")}>Animate →</button></div>
+              <div className="card-head"><h3>Shots</h3><span className="muted small">{all.filter((s) => s.animated).length} of {all.length} animated</span><span className="grow" />{can("animate") && <button className="btn-text" onClick={() => onStage("animate")}>Animate →</button>}</div>
               <ol className={`ov-strip ${vertical ? "tall" : ""}`}>
                 {all.map((s) => {
                   const working = prod.running.some((w) => w.id === `shot-ai:${s.id}` || w.id === `make-shot:${s.id}`);

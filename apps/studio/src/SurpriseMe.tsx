@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api.ts";
 import { onEvent } from "./events.ts";
-import { LogoMark } from "./MissionControl.tsx";
+import { LogoMark, LoranzeLoading } from "./MissionControl.tsx";
 import { ThemeToggle } from "./theme.tsx";
 import { AnimatePresence, Collapse, motion, SPRING } from "./motion.tsx";
 import type { IdeaCard, IdeasAsk, IdeasRun, SourceStatus, ThemeMode, VideoType } from "@loranze/core/types";
@@ -158,7 +158,7 @@ function Research({ run, turn, first, live }: { run: IdeasRun; turn: IdeasRun["l
     <div className="self-stretch rounded-2xl bg-panel shadow-raise">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
         className="flex w-full cursor-pointer items-center gap-2 rounded-2xl border-0 bg-transparent px-3.5 py-2.5 text-left font-sans text-[12.5px] text-ink">
-        {live ? <motion.span animate={{ rotate: 360 }} transition={{ duration: 2.4, repeat: Infinity, ease: "linear" }} className="grid flex-none"><LogoMark size={16} /></motion.span>
+        {live ? <span className="grid flex-none"><LoranzeLoading size={16} /></span>
           : <span className="grid size-4 flex-none place-items-center rounded-full bg-fresh/20 text-[10px] font-bold text-fresh">✓</span>}
         <span className="min-w-0 flex-1 truncate"><strong className="font-semibold">Research</strong> <span className="text-muted">· {sum}</span></span>
         <motion.svg animate={{ rotate: open ? 180 : 0 }} transition={SPRING.snappy} viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="flex-none text-muted" aria-hidden="true"><path d="m4 6 4 4 4-4" /></motion.svg>
@@ -251,7 +251,7 @@ function Idea({ c, types, onUse }: { c: IdeaCard; types: VideoType[]; onUse: () 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <Meter label="Hook" n={c.scores.hook} /><Meter label="Fit" n={c.scores.fit} /><Meter label="Demand" n={c.scores.demand} />
         </div>
-        <button type="button" onClick={onUse}
+        <button type="button" onClick={onUse} title="Fill the form with this idea: what it is, why it's trending, who's watching"
           className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border-0 bg-mark px-4 py-2 font-sans text-[13.5px] font-semibold whitespace-nowrap text-mark-text shadow-raise hover:brightness-95">
           Use this idea <span aria-hidden="true">→</span>
         </button>
@@ -318,7 +318,10 @@ export function SurprisePanel({ types, theme, onClose, onUse }: { types: VideoTy
     return onEvent((ev) => { if (ev.type === "ideas") setRun((cur) => (!cur || cur.id === ev.run.id ? ev.run : cur)); });
   }, []);
   useEffect(() => { const k = (e: KeyboardEvent) => e.key === "Escape" && onClose(); addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, [onClose]);
-  useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight, behavior: "smooth" }); }, [run?.steps.length, run?.log?.length, run?.phase, asking]);
+  /** scrolled up from the latest: new steps don't pull the chat down, and the Latest button shows */
+  const [away, setAway] = useState(false);
+  const toLatest = () => log.current?.scrollTo({ top: log.current.scrollHeight, behavior: "smooth" });
+  useEffect(() => { if (!away) toLatest(); }, [run?.steps.length, run?.log?.length, run?.phase, asking]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const busy = !!run && (run.phase === "sources" || run.phase === "thinking");
   const go = async () => {
@@ -348,7 +351,7 @@ export function SurprisePanel({ types, theme, onClose, onUse }: { types: VideoTy
       {/* left: Loranze AI, like the editor's AI panel */}
       <aside className="flex min-h-0 flex-col border-0 border-r border-solid border-line bg-panel-soft/60">
         <header className="flex items-center gap-2.5 border-0 border-b border-solid border-line px-4 py-3">
-          <LogoMark size={32} />
+          <LogoMark size={32} spin={busy} />
           <div className="min-w-0 flex-1">
             <p className="m-0 text-[14px] font-semibold text-ink">Loranze AI</p>
             <p className="m-0 flex items-center gap-1.5 text-[11.5px] text-muted"><span className={`size-1.5 rounded-full ${busy ? "bg-accent" : "bg-fresh"}`} />{busy ? "Researching…" : "Your Claude Code · web search"}</p>
@@ -356,7 +359,9 @@ export function SurprisePanel({ types, theme, onClose, onUse }: { types: VideoTy
           {run && !asking && <button type="button" className="linkish text-[12px]" onClick={() => setAsking(true)} disabled={busy}>New search</button>}
         </header>
 
-        <div ref={log} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4">
+        <div className="relative flex min-h-0 flex-1 flex-col">
+        <div ref={log} onScroll={(e) => { const el = e.currentTarget; setAway(el.scrollHeight - el.scrollTop - el.clientHeight > 60); }}
+          className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <Bubble>What are you in the mood for? Skip anything you like: I'll look at what's doing well right now on YouTube, Google and Wikipedia, and turn it into ideas.</Bubble>
           {asking ? (
             <div className="rounded-2xl bg-panel p-3.5 shadow-raise"><Questions types={types} ask={ask} set={set} region={region} onGo={go} busy={busy} /></div>
@@ -372,11 +377,22 @@ export function SurprisePanel({ types, theme, onClose, onUse }: { types: VideoTy
                   </div>
                 ));
               })()}
-              {run.phase === "error" && <p className="danger small m-0" role="alert">{run.error}</p>}
+              {run.error && (run.phase === "error" || run.phase === "done") && <p className="danger small m-0" role="alert">{run.error}</p>}
               {run.phase === "stopped" && <p className="m-0 text-[12px] text-muted">Stopped.</p>}
             </>
           )}
           {err && <p className="danger small m-0" role="alert">{err}</p>}
+        </div>
+        <AnimatePresence>
+          {away && (
+            <motion.button type="button" onClick={toLatest} aria-label="Go to the latest"
+              initial={{ opacity: 0, y: 8, x: "-50%" }} animate={{ opacity: 1, y: 0, x: "-50%", transition: SPRING.soft }} exit={{ opacity: 0, y: 8, x: "-50%", transition: { duration: 0.12 } }}
+              className="absolute bottom-3 left-1/2 z-10 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-solid border-line bg-panel/70 px-3.5 py-1.5 font-sans text-[12.5px] font-semibold whitespace-nowrap text-ink shadow-lift backdrop-blur-xl backdrop-saturate-150 hover:bg-panel/90">
+              <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4" /></svg>
+              {busy ? "Latest · working" : "Latest"}
+            </motion.button>
+          )}
+        </AnimatePresence>
         </div>
 
         {run && !asking && (

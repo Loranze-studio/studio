@@ -351,9 +351,12 @@ function watchWindow() {
   engine.watch = setInterval(() => {
     const key = engine.current;
     if (!key || key.startsWith("@") || !engine.bridge || engine.polling || (!listeners.get(key)?.size && !everyone.size)) return;
-    const [p, s] = key.split("/");
     engine.polling = true;
-    use(p, s, async ({ bridge }) => {
+    // only while that shot is still the one open when its turn in the queue comes: a shot being opened meanwhile
+    // must not be switched back to this one (that was "click a shot, and it goes back to the last one")
+    queued(async () => {
+      const bridge = engine.bridge;
+      if (!bridge || engine.current !== key) return;
       const now = await bridge.client.call<WindowState>("state", {}, 10_000);
       const was: Partial<WindowState> = engine.seen ?? {};
       engine.seen = now;
@@ -391,6 +394,11 @@ export function goToFrame(project: string, shot: string, n: number) {
 /** Play or pause in Blender's window (`on` undefined: toggle). */
 export function play(project: string, shot: string, on?: boolean) {
   return use(project, shot, async ({ bridge }) => ({ playing: await bridge.client.call<boolean>("play", { on }) }));
+}
+
+/** Put the shot's sound in Blender as it is now (the voice lines, the music), so play sounds like the render. */
+export function setSound(project: string, shot: string, sound: { lines: { file: string; start: number }[]; music: { file: string; offset: number; volume: number } | null }) {
+  return use(project, shot, async ({ bridge }) => bridge.client.call<{ lines: number; music: boolean }>("sound", sound));
 }
 
 /** Select in Blender what was picked in Loranze (the object tree, the timeline). `focus`: zoom Blender's view to it. */

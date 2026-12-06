@@ -1,0 +1,414 @@
+{
+  "about": "The Toon Shorts design language: what every video in this style is made of, as numbers. Measured from reference videos with reverse-video (tags: measured = a number from the tool, seen = read off the frames). Loranze shows this to the AI in every stage, the kit and the template use its numbers, and a finished render is measured against it. Re-measure with more references to tighten it; never copy a reference's story, characters or lines.",
+  "references": [
+    {
+      "id": "ref1",
+      "what": "a 63 s science-history Short, 2.5D cartoon characters in a 3D theme park",
+      "measured": "2026-12-05"
+    }
+  ],
+  "format": {
+    "fps": 30,
+    "length_s": [
+      30,
+      60
+    ],
+    "tag": "measured",
+    "note": "this kind of short runs 30-40 s, a minute at most; the reference is 63 s The frame (9:16, 16:9, 1:1) and resolution are the video's own settings, not the style's: compose for whichever frame the project uses."
+  },
+  "voice": {
+    "words_per_minute": 226,
+    "talking_share": 0.99,
+    "pauses_over_0_25s_per_min": 0,
+    "first_word_s": 0.0,
+    "sentence_words": 17,
+    "narrator": "one fast, warm storyteller; characters speak in short lines inside the narration",
+    "tag": "measured",
+    "rule": "Write about 3.7 words a second of video. No gaps: the narration runs wall to wall from frame 1."
+  },
+  "edit": {
+    "cuts_per_min": 5.7,
+    "shot_s": {
+      "median": 9.2,
+      "p10": 1.8,
+      "p90": 18.6
+    },
+    "first_cut_s": 21.0,
+    "dissolve_frames": 11,
+    "dissolve_use": "changing place or time, always over a moving camera",
+    "punch_in_scale": 1.1,
+    "snap_zooms_per_min": 4.7,
+    "tag": "measured",
+    "rule": "Few real cuts. One continuous camera flies from place to place inside a shot; a new PICTURE every 1-2 s comes from the camera moving (push into a face, crane up to a landmark, swoop down to the next character), not from cutting. Join places with an 11-frame dissolve over the move."
+  },
+  "camera": {
+    "moving_share": 0.79,
+    "new_move_every_s": 0.76,
+    "direction_reversals_per_10s": 3.0,
+    "speed": {
+      "median_frame_widths_per_s": 0.024,
+      "p90": 0.28,
+      "zoom_p90_per_s": 0.35,
+      "parallax_p90": 0.25
+    },
+    "move_share": {
+      "drift": 0.36,
+      "orbit_or_truck": 0.34,
+      "crane_up_or_down": 0.3,
+      "push_in": 0.22,
+      "pull_out": 0.08,
+      "snap_zoom": 0.04
+    },
+    "pattern": "each place opens WIDE with its character tiny (3-10% of the frame height), then the camera flies in over 2-4 s (push + orbit + crane together) to a medium and a close-up (face 40-100% of the width), drifts and orbits back and forth while they act, then dissolves to the next place",
+    "kinds": [
+      "orbit one way then back (back and forth)",
+      "push in with a crane",
+      "pull out with an orbit",
+      "crane up to a landmark",
+      "swoop down to a character",
+      "snap zoom on a surprise"
+    ],
+    "roll_p90_deg_s": 2.5,
+    "handheld": true,
+    "eases": {
+      "flight": "ease in and out",
+      "push_in": "ease out",
+      "snap": "0.1-0.2 s"
+    },
+    "lens": "wide (12-18 mm) for flights and places, 24-35 mm for close-ups",
+    "close_up": "a face fills about half the frame width, eyeline 40-45% from the top",
+    "tag": "measured (optical flow, 0.1 s steps) + seen",
+    "rule": "The camera is never parked: a new move about every 0.8 s, combined (orbit + push + crane), swinging back and forth about 3 times in 10 s. Still only 21% of the time, and then it drifts.",
+    "moves": {
+      "duration_s": {
+        "median": 1.5,
+        "p25": 1.0,
+        "p75": 3.1
+      },
+      "gap_between_moves_s": 0.2,
+      "axes_per_move": "3-4 at once in 74% of moves (orbit 91%, zoom 87%, crane/tilt 74%, pan 52%); a single-axis move is rare (13%)",
+      "ease": "each move is one smooth hump, its peak speed about 40% of the way through (a quick start, a long soft settle); a strip of the frames shows ease-in-out or ease-out, sometimes a small settle after the peak; never a jerk",
+      "long_flights": "a flight of 5-10 s chains 4-8 of these humps without stopping (fly past the coaster, swing round the rival, crane up to the loop)",
+      "tag": "measured (optical flow, 0.1 s; reverse-video strips)"
+    },
+    "picture_change": {
+      "new_picture_each_second": 0.7,
+      "half_seconds_with_visible_change": 0.82,
+      "longest_still_s": 3.0,
+      "tag": "measured",
+      "rule": "70% of seconds show a NEW picture compared with one second before (a new place, a new subject, or the same subject at a very different size or angle); nothing holds still longer than 3 s"
+    },
+    "follow": "when something moves (a car, a cart, a falling hammer, a balloon), the camera rides with it or chases it: alongside the car, inside the cart (POV), round the loop with the cart",
+    "sizes_seen": "extreme close-ups with a prop pushed right at the lens (a wallet, a mallet) next to wide aerial views where the character is a speck; drone shots over the whole park; POV from a coaster cart; low angles under a loop; night wides lit by fairy lights"
+  },
+  "staging": {
+    "one_place_per_beat": true,
+    "rule": "Each piece of the story happens in its OWN place with its own character (the worker on the coaster platform, the rival at his chalkboard in a field, the station at night): the camera visits them one after another and dissolves between them. Characters share a frame only when the story brings them together (the climax).",
+    "character_size_range": "from 3% of the frame height (a speck in a wide establishing view) to a face filling the frame",
+    "tag": "seen",
+    "what_fills_the_seconds": {
+      "characters_on_screen_share": 0.5,
+      "rule": "about half the seconds have a character (acting, holding a prop up to camera, reacting); the other half SHOW the thing the narration talks about, in the 3D world and moving: the coaster loop being built by a crane, a cart running the loop, a car racing and flipping, an explosion. Not a documentary: every line is shown, not described.",
+      "tag": "seen (one frame a second, whole video)"
+    }
+  },
+  "captions": {
+    "words": 1,
+    "max_words": 3,
+    "hold_s": 0.33,
+    "centre_y": 0.705,
+    "cap_height_px_1080w": 59,
+    "font": "a heavy rounded sans (Archivo Black, Inter Black)",
+    "fill": "#F9F8F8",
+    "stroke": "#050506",
+    "stroke_px": 6,
+    "case": "as spoken",
+    "lead_s": 0.0,
+    "on_screen_share": 0.99,
+    "tag": "measured",
+    "rule": "One word at a time, white with a thick black outline, centred about 70% down the frame, on the voice."
+  },
+  "look": {
+    "brightness": 0.42,
+    "black": 0.135,
+    "white": 0.785,
+    "saturation": 0.46,
+    "warmth": -0.13,
+    "palette": [
+      {
+        "hex": "#2A4B99",
+        "role": "deep blue sky at the top of frame"
+      },
+      {
+        "hex": "#5C8ED1",
+        "role": "sky near the horizon"
+      },
+      {
+        "hex": "#618B59",
+        "role": "grass and trees"
+      },
+      {
+        "hex": "#BDC1C3",
+        "role": "structures, steel, clouds"
+      },
+      {
+        "hex": "#2A2C3A",
+        "role": "ink and shadows"
+      }
+    ],
+    "light": "a clear sunny day: high sun, crisp shadows, saturated blue sky with white clouds; night scenes deep blue and still readable",
+    "tag": "measured+seen",
+    "skies": {
+      "about": "The sky is always a real photographed sky texture (a Poly Haven CC0 HDRI, sky only), never a colour gradient: real clouds, and it lights the world. The kit uses the copy in the Loranze library (library/hdris), else downloads it once, else Blender's physical sky. saturation lifts it towards the reference's deep blue; rotate (degrees) turns the clouds.",
+      "day": {
+        "polyhaven": "kloofendal_48d_partly_cloudy_puresky",
+        "strength": 0.9,
+        "saturation": 1.35
+      },
+      "golden_hour": {
+        "polyhaven": "qwantani_sunset_puresky",
+        "strength": 0.8,
+        "saturation": 1.2
+      },
+      "night": {
+        "polyhaven": "kloppenheim_02_puresky",
+        "strength": 1.6,
+        "saturation": 1.2
+      }
+    }
+  },
+  "sound": {
+    "bed_under_voice_db": -20,
+    "bed_share": 0.9,
+    "effects_per_min": 35,
+    "effect_kinds": [
+      "pop",
+      "hit",
+      "click",
+      "whoosh"
+    ],
+    "loudness_lufs": -14,
+    "true_peak_db": -2,
+    "tag": "measured",
+    "rule": "A light music bed all the way under the voice, and a pop or hit on most actions (a prop appears, a face changes, a landing)."
+  },
+  "characters": {
+    "kind": "flat 2.5D cartoon cards with textured paint standing in the 3D world, turned to the camera",
+    "height_m": 2.4,
+    "proportions": {
+      "head_of_height": 0.36,
+      "body_width_of_head": 0.75,
+      "legs_of_height": 0.37,
+      "tag": "seen"
+    },
+    "head": "a big plain white circle, never shaded or tinted, with a heavy ink line (about 5% of its width)",
+    "face": "tall black oval eyes close together just under the middle, thick arched brows high above, a wide mouth low down; features slide sideways as the head turns (the 2.5D turn)",
+    "body": "one rounded bean, about as wide as the head, in shaded cloth with stitched edges, buttons, overall bibs, pockets and patches",
+    "limbs": "thin ink lines, small round ink hands, long thin legs, small black shoes. Arms ALWAYS hang from the shoulders, on the body's outline about a quarter of the way down the torso, never from the neck or under the chin, whatever the pose (hands joined, folded, praying, waving).",
+    "ink": "#33221c",
+    "acting": "a new expression every 1-1.5 s; brows carry the emotion; props in hands; gestures on stressed words; the whole head tilts 15-25 degrees on attitudes; faces can be lopsided (one eye squinting, one wide)",
+    "detail": "what makes them look rich is DRAWN construction, not texture: a waist seam with stitching and a button at each side, a bib with a stitched edge and a pocket, belt loops and a buckle, 3-5 curved fold creases where cloth bunches (between the legs, at the sides, under the waist), cap panels with stitching beside each seam and a stitched band and brim, a soft rounded shading on every piece of cloth (lit top left, darker round the rim) and a gloss on caps and hair",
+    "textures": "the cloth reads as smooth paint; a real scanned fabric (character.json fabric_scans) is only a whisper under it, so it never looks plastic. Fabric texture finer than a pixel at phone size is invisible: judge it at screen size, never zoomed in. The face is ALWAYS plain white",
+    "line": "a fine warm dark-brown ink line (#33221c, about 0.5% of a medium shot's height; the head's a little heavier on the shadow side), never thick pure black: the inner detail must read through it",
+    "motion": "fast actions smear: a swung prop and the arms holding it are motion-blurred across 2-3 frames (the hammer blow goes from the top to the hit in about 0.1 s after a 0.2 s hold at the top)",
+    "tag": "seen",
+    "drawing_from_any_angle": "The characters read as flat 2D drawings from every camera angle: high, low, overhead, orbiting, at the edge of a wide lens. They tilt to face the picture plane, pivoting on their feet; they never squash, skew or swivel. Seen in the reference: Tess from above on the tower, the captain lying asleep, crowds from a moving camera (seen).",
+    "lighting": "Lit by the scene like everything else: painted paper in Blender's light, darker in shadow, warm by a fire, cool in moonlight, casting real shadows. Only the face is held: white paint with a soft glow of its own, so it always reads. A too-dark character gets a light, not a hand-set exposure.",
+    "turnaround": "Every character faces a direction in the world (face_to). From the camera they are drawn front, three-quarter, profile (one eye, the far eye folded away, the body bulging forward, the far arm behind) or back (back of the hair, no face, front details hidden). The face always slides TOWARD the way they face on screen: walking right, the face looks right (a face looking against the walk reads as a moonwalk).",
+    "cloth_and_light": "Cloth surfaces and decoration are designed per character from who they are, never preset: gloss and sheen say what the cloth is, ornaments are composed from simple marks (borders, scattered motifs, emblems) in colours and materials the character would own; metal glints, so it is used where it means something. Every part catches light as the round form it belongs to (flat in the middle, sideways at the outline): a coloured lamp to one side tints that side, a rim light outlines them."
+  },
+  "world": {
+    "kind": "a detailed, real-feeling 3D world built to cartoon scale",
+    "props_and_sets": "ALWAYS real 3D: every prop (hammer, chalkboard, cart, sign) and every piece of the set is a modelled or Poly Haven 3D object, lit by the sun and casting shadows. Only the characters are flat cards; never a flat cutout prop or a painted backdrop for something the camera passes.",
+    "density": "no empty ground or bare wall in frame: foreground framing, midground action, a background landmark and skyline",
+    "life": "something moves in every shot: rides running, flags, birds, a fly buzzing past a face, clouds",
+    "tag": "seen",
+    "surfaces": {
+      "about": "TEXTURES FIRST, colours last. Every surface in a set or on a prop gets a real texture (a Poly Haven CC0 texture set: colour, roughness, normal) via toon.surface(objects, kind). Pick the kind below, or any Poly Haven texture id. Colour is only (a) a tint over a texture for painted or dyed things (a red cart: painted_metal tinted red), or (b) the last resort when no texture fits (then a considered colour from look.palette, never a random one). An entry may carry its own default tint and scale ({polyhaven, tint, scale}): Poly Haven's grass scans are brown, so grass is the scan dyed the style's rich green.",
+      "grass": {
+        "polyhaven": "leafy_grass",
+        "tint": "#4f9a2e",
+        "scale": 2.5
+      },
+      "lawn": {
+        "polyhaven": "grass_path_2",
+        "tint": "#5aa636",
+        "scale": 2.5
+      },
+      "grass_path": "grass_path_2",
+      "dirt": "dirt",
+      "dirt_path": "dirt_aerial_02",
+      "sand_ground": "baseball_playground",
+      "wood_deck": {
+        "polyhaven": "oak_wood_planks",
+        "scale": 2.0
+      },
+      "wood_planks": "oak_wood_planks",
+      "old_wood": "old_wood_floor",
+      "wood": "fine_grained_wood",
+      "painted_wood": "blue_painted_planks",
+      "bark": "bark_brown_02",
+      "metal": "metal_plate",
+      "painted_metal": "painted_metal_shutter",
+      "rusty_metal": "rust_coarse_01",
+      "corrugated_metal": "rusty_corrugated_iron",
+      "grate": "metal_grate_rusty",
+      "asphalt": "asphalt_02",
+      "concrete": "brushed_concrete",
+      "concrete_wall": "concrete_block_wall",
+      "paving": "cobblestone_02",
+      "brick": "brick_4",
+      "brick_paving": "brick_pavement",
+      "roof_tiles": "clay_roof_tiles",
+      "plaster": "clay_plaster",
+      "rock": "dark_rock",
+      "gravel": "brick_gravel",
+      "canvas": "hessian_380",
+      "fabric": "rough_linen",
+      "leather": "brown_leather"
+    },
+    "trees": {
+      "about": "Trees the reference's way: stylized realism, like a game engine's nature pack. A simple branching trunk (a real bark texture) carrying clumps of crisp leaf cards (real leaf images from a Poly Haven tree's leaf atlas, lifted brighter and greener), darker inside the canopy, sky showing through the gaps. Light: hundreds of cards, not millions of polygons, so a park can hold dozens. Never blobs, never photoreal scans. Built by toon.tree() / toon.trees().",
+      "leaf_atlas": {
+        "polyhaven": "island_tree_01",
+        "diff": "textures/island_tree_01_leaves_diff_1k.png",
+        "alpha": "textures/island_tree_01_leaves_alpha_1k.png",
+        "leaves": [
+          [
+            0.017,
+            0.489,
+            0.145,
+            0.979
+          ],
+          [
+            0.165,
+            0.608,
+            0.337,
+            0.979
+          ],
+          [
+            0.694,
+            0.587,
+            0.815,
+            0.979
+          ],
+          [
+            0.361,
+            0.639,
+            0.482,
+            0.968
+          ],
+          [
+            0.518,
+            0.638,
+            0.648,
+            0.95
+          ],
+          [
+            0.217,
+            0.0,
+            0.354,
+            0.423
+          ],
+          [
+            0.423,
+            0.0,
+            0.562,
+            0.396
+          ],
+          [
+            0.018,
+            0.0,
+            0.182,
+            0.37
+          ]
+        ]
+      },
+      "leaf_saturation": 1.45,
+      "leaf_brightness": 1.25,
+      "bark": "bark_brown_02",
+      "kinds": {
+        "broadleaf": "a round crown of 5-8 leaf clumps on a forked trunk",
+        "acacia": "a wide, flat crown on a trunk that splits low (the reference's park trees)",
+        "fir": "a cone of drooping leaf-card tiers, darker blue-green"
+      }
+    },
+    "structures": "Rides and machines are high-detail geometry, read even from far: a steel coaster is a box-truss spine with cross-ties and twin rails on lattice towers (rust and wear in the texture); a wooden coaster is a dense white lattice of cross-bracing; a Ferris wheel has every spoke and gondola; carts have a printed name, seats, lap bars, wheels and an underside. Thin members everywhere: that IS the detail. (seen)"
+  },
+  "props_and_world_seen": [
+    "rides: coaster loops (wooden, steel, lit with fairy lights at night), carts with a printed name, a Ferris wheel, a carousel",
+    "building it: cranes, scaffolds, a winch, wooden platforms, planks, a chalkboard with a diagram on an easel",
+    "story props held to camera: a wallet, a mallet and a tree stump, a telescope on a tripod, a lantern, a balloon, a 'FIRST!' sign",
+    "place dressing: banners ('OPENING TOMORROW', 'GRAND OPENING') with light bulbs, a red carpet, ticket booths, bunting flags, signs, crowds of small characters",
+    "beyond: rolling green hills, trees, roads with cars, power lines, a tower, clouds, a full moon at night",
+    "effects: sparks, light trails on the track, explosions and smoke, confetti"
+  ],
+  "post": {
+    "about": "The reference's finish, measured and seen. toon.post() sets it; toon.focus() drives the depth of field.",
+    "depth_of_field": {
+      "close_up_background_sharpness_vs_subject": "0.05-0.6 (measured: 45 vs 1012, 678 vs 1110)",
+      "wide": "everything sharp",
+      "tag": "measured"
+    },
+    "haze": {
+      "far_hills_saturation_vs_near": 0.45,
+      "far_brighter": true,
+      "colour": "#c9dff0",
+      "start_m": 40,
+      "depth_m": 350,
+      "tag": "measured"
+    },
+    "bloom": "bright glints on steel, glowing light trails behind fast carts, fairy lights and lamps glow (seen)",
+    "contact_shadows": "ambient occlusion where things meet the ground (seen)",
+    "contrast": "crisp and punchy: deep blue sky, saturated greens, clean whites (seen)",
+    "night": "low fog lit by lamps (seen)"
+  },
+  "acting": {
+    "about": "Measured frame by frame on the reference's first 30 s against our first cut (same tool: optical flow, camera motion taken out). The camera moved about as much in both; the action INSIDE the frame was the gap.",
+    "in_frame_action_median": {
+      "reference": 0.07,
+      "ours_first_cut": 0.025,
+      "tag": "measured"
+    },
+    "in_frame_action_peaks": {
+      "reference": "20-29 on hits, reveals and walks to camera",
+      "ours_first_cut": "under 6 after the first 3 s",
+      "tag": "measured"
+    },
+    "camera_on_the_action": "near still on the hit (0-1 s: the hammer; 8-10 s: the wallet), then moving to show what it caused (seen and measured: camera motion 0.00-0.02 on those seconds)",
+    "people_travel": "Tess walks from the back of the platform up to the lens (12-16 s), steps forward on her line (5-7 s), grabs the hammer and walks with it: size changes come from people moving as often as from the camera (seen)",
+    "three_part_actions": "wind-up the other way, a 2-3 frame action, an overshoot and a settle; a hit holds a beat at the top (seen at 0.2-0.8 s)",
+    "beats_on_words": "actions and face changes land on the narration's stressed words: the hit on 'bent', the grin on 'it cost him', the flat smug look on 'everything' (seen)",
+    "props_in_hands": "held in both hands and used on the word (the wallet opens on 'everything') (seen)",
+    "idle": "every body sways, bobs and tilts all the time; nobody is planted (seen)",
+    "transitions": "shots blend with a short dissolve of about 0.2 s (seen at 2.0 s and 6.8 s)",
+    "facing": "The film cheat: the camera sees faces. Walking and running face the way they go but turned to the camera of every moment, at most 35 degrees off it (three-quarter front); only walking truly away from the camera shows the back. Two people talking face each other cheated to the camera (face_to cheat=True), never in flat profile. Key the camera BEFORE acting (turns and hands aim at it), and re-cheat on every cut, because a new camera sees them from a new side.",
+    "holding": "Hands really hold things: a prop picked up is animated along its whole path (resting, lifted, used, put back) and gripped (grip), the fist on it every frame, the arm reaching in before and letting go after; a hanging thing (lantern, bucket, bag) hangs straight down from the hand. Keep it within arm's reach of the shoulder as the camera sees it (grip reports the miss; over 0.03 m bring it closer): characters are about 2.4 m tall with shoulders at 1.6 m, so a low table is out of reach; use a higher surface or bend the knees."
+  },
+  "assets": {
+    "about": "What makes a 3D model good enough for this style, and how kit.inspect() judges it. A model's detail is its shape AND its textures: Poly Haven's photo-scanned models are 600-40,000 faces but carry their fine detail in 2k-4k colour, roughness and normal maps, so a 630-face bench reads rich. A model with no image textures, or flat colours, reads as a toy. Judge each prop at the size it will be on screen.",
+    "sources": "Prefer Poly Haven (CC0, photo-scanned, full PBR textures). Sketchfab for specific things Poly Haven lacks: pick models with real textures (PBR, not vertex colours) and enough faces for their size (check the face count in the results and look at the previews). Never Poly Pizza in this style: its models are stylised low-poly, the opposite of the world's realism. Generated models (generate_3d) only when nothing fits, then inspect them like any other.",
+    "detail_per_m2": {
+      "without_normal_map": 800,
+      "with_normal_map": 150
+    },
+    "about_detail": "faces divided by the square of the model's largest size in metres. Below these a model looks faceted or blocky up close: replace it, or (if it must stay) kit.refine() bevels its edges and smooths its shading.",
+    "min_texture_px": 1024,
+    "about_min_texture_px": "the smallest image texture on a prop that can come within a medium shot; 2048+ for anything a character holds or the camera comes close to.",
+    "procedural_colours": {
+      "wood": "#8a5a32",
+      "metal": "#9a9ca0",
+      "brass": "#b8913a",
+      "stone": "#8d8a82",
+      "ceramic": "#e9e2d2",
+      "fabric": "#b03a2e",
+      "leather": "#6a3e22",
+      "paper": "#efe6cf",
+      "plastic": "#d23b2b",
+      "rust": "#7a3b1c",
+      "plaster": "#e6dccb",
+      "brick": "#9a4a33"
+    },
+    "about_procedural_colours": "only the starting colour of kit.texture() when no colour is given: always give the colour the thing should be."
+  }
+}
