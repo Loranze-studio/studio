@@ -36,7 +36,9 @@ export function readAnimate(p: string): AnimateState {
     let t = 0;
     const lines = sh.lines.map((id): AnimateLine => {
       const rec = timing.lines?.[id];
-      const out = { id, who: byLine[id]?.who, text: byLine[id]?.text, start: Math.round(t * 100) / 100, seconds: rec?.seconds ?? null };
+      const at = Math.round(t * 100) / 100;
+      const words = rec?.words?.map((w) => ({ text: w.text, start: Math.round((t + w.start) * 100) / 100, end: Math.round((t + w.end) * 100) / 100 }));
+      const out = { id, who: byLine[id]?.who, text: byLine[id]?.text, start: at, seconds: rec?.seconds ?? null, ...(words?.length ? { words } : {}) };
       if (rec) t += rec.seconds + GAP;
       return out;
     });
@@ -47,14 +49,15 @@ export function readAnimate(p: string): AnimateState {
     return {
       id: sh.id, scene: sc.id, sceneTitle: sc.title, set, setName: set ? names[set] ?? null : null,
       cast: sh.cast.map((c) => ({ id: c, name: names[c] ?? c })), what: sh.what, camera: sh.camera, seconds: sh.seconds, lines,
-      storyboard: sketchWords(sh.sketch, names), sound: sh.sound ?? "",
+      storyboard: sketchWords(sh.sketch, names, sh.sketchStale), sound: sh.sound ?? "",
       made: existsSync(path.join(dir, "shot.blend")), making: making.has(`${p}/${sh.id}`),
       animated: !!meta.animated, preview: existsSync(path.join(dir, "previews", "frame.png")), version: meta.version ?? 0,
       missing,
     };
   }));
   const q = queues.get(p);
-  return { shots, fps: readProject(p).fps ?? 24, queue: q ? { current: q.current, done: q.done, total: q.total, stopping: q.stopping } : null };
+  const music = musicFile(p);
+  return { shots, fps: readProject(p).fps ?? 24, music: music ? path.basename(music) : null, queue: q ? { current: q.current, done: q.done, total: q.total, stopping: q.stopping } : null };
 }
 
 const tellAnimate = (p: string, extra: Partial<Pick<Extract<StudioEvent, { type: "animate" }>, "phase" | "shot" | "message">> = {}) => broadcast({ type: "animate", project: p, animate: readAnimate(p), stages: stageStatus(p), ...extra });
@@ -106,6 +109,34 @@ export async function makeShot(p: string, id: string, { again = false }: { again
   }
 }
 
+/** The video's music, if it has one: audio/music.* (mp3, m4a, wav, ogg, aac, flac). */
+export function musicFile(p: string): string | null {
+  const dir = path.join(projectPath(p), "audio");
+  for (const ext of ["mp3", "m4a", "wav", "ogg", "aac", "flac"]) {
+    const f = path.join(dir, `music.${ext}`);
+    if (existsSync(f)) return f;
+  }
+  return null;
+}
+
+/**
+ * A story shot's sound as it is now: its recorded lines (from the voice step's timing, so a line recorded or
+ * changed after the shot was made is heard too) and the music from where the shot starts in the video. null: not
+ * a story shot.
+ */
+export function shotSound(p: string, id: string) {
+  let shots: AnimateShot[];
+  try { shots = readAnimate(p).shots; } catch { return null; }
+  let offset = 0;
+  const s = shots.find((x) => x.id === id || ((offset += x.seconds), false));
+  if (!s) return null;
+  const lines = s.lines.filter((l) => l.seconds != null)
+    .map((l) => ({ file: path.join(projectPath(p), "audio", "lines", `${l.id}.mp3`), start: l.start }))
+    .filter((l) => existsSync(l.file));
+  const music = musicFile(p);
+  return { lines, music: music ? { file: music, offset: Math.round(offset * 1000) / 1000, volume: 0.35 } : null };
+}
+
 /** Assemble every shot that isn't made yet and can be, one after another. Returns at once. */
 export function makeShots(p: string) {
   timeShots(p);   // each shot as long as its recorded lines take
@@ -120,26 +151,17 @@ export async function openShot(p: string, id: string) {
   return openView({ project: p, shot: id });
 }
 
-const ACTING = `How Toon Shorts characters act (they are library characters linked into this shot as overrides: move,
-pose and keyframe them freely, but don't edit their meshes or materials):
-- A character's top object has loranze_role "character" and loranze_character (its id). Move it to move the
-  character (feet stay on the ground: z of the ground). It always faces the shot camera (a Locked Track
-  constraint): keep that.
-- Faces POP: among the character's children (root.children_recursive) are face sets, objects named Eyes_<kind>,
-  Brows_<kind>, Mouth_<kind> (Blender may add .001 to the name). Exactly one of each set is visible. To change
-  the face at a frame, set hide_render AND hide_viewport (True for all but the wanted one) and keyframe both
-  with CONSTANT interpolation. Eyes: dots halflid ring happy closed. Brows: flat up angry sad smug. Mouths: line
-  smile smirk o shout grin frown wavy. Hold an expression about 0.5-1 s; blink with closed eyes for 2 frames.
-- Arms: empties "<Name>.Arm.L" / "<Name>.Arm.R" at the shoulders and "<Name>.Fore.L" / "<Name>.Fore.R" at the
-  elbows; rotate about their Y axis (radians; for .L a negative Y swings the arm out and up, for .R a positive
-  Y). Gestures snap in 2-3 frames on the stressed word, then hold. "<Name>.Body" leans the upper body,
-  "<Name>.Head" tilts the head (small Y rotations).
-- Speaking characters: their mouth changes on the words (o, line, smile…) while their lines play.`;
+// How characters act, how the camera moves and how the place lives are the style's (styles/<style>/director.md, with
+// its kit): this only points there, so any style brings its own.
+const ACTING = `Act it the way this project's style says (its brief: the acting, the camera and life rules, and the
+style's kit when it has one). The characters are library characters linked into this shot as overrides: move, pose
+and keyframe them freely, but don't edit their meshes or materials. Nothing is ever frozen: every character keeps
+moving and reacting for the whole shot, and the camera keeps moving.`;
 
 const FRAMING = `Framing and light (check every one with look before you finish; fix and look again if any fails):
-- Every character on the card is clearly in frame for the whole shot: at least the WHOLE HEAD (the white circle
-  with its eyes, brows and mouth) and the shoulders, never cut by the frame edge. The face carries the acting in
-  this style: a close-up on hands or an object still keeps the face of whoever acts in frame (go wider or lower).
+- Every character on the card is clearly in frame for the whole shot: at least the whole head and face and the
+  shoulders, never cut by the frame edge. A close-up on hands or an object still keeps the face of whoever acts in
+  frame (go wider or lower).
 - With two characters, both read: neither is mostly off the edge of the frame or hidden behind the other.
 - The characters read clearly against the set: if they look dark or muddy (clothes merging into the background),
   add a soft fill light for this shot only (an area light near the camera aimed at them, named "Shot fill"), or move
@@ -159,10 +181,10 @@ export async function animateShot(p: string, id: string, { ask = "" }: { ask?: s
   const message = [
     `Animate this shot (${id}, ${s.seconds} s = frames 1-${frames} at ${fps} fps) from its card. It is already assembled: the set "${s.setName ?? "none"}" (linked from the library: don't change it), ${s.cast.length ? s.cast.map((c) => c.name).join(" and ") : "no characters"} standing on the set's mark, and "Shot camera" where the set's camera is.`,
     `The card: ${s.what || "(no description)"}\nThe camera: ${s.camera || "the style's default"}`,
-    s.storyboard ? `The storyboard sketch (the director's framing, from the Story stage: match where everyone stands, how big they are in the frame, which way they face, their moods and the movement, in the style's look; the set and the characters are the real ones, not the sketch's shapes):\n${s.storyboard}` : "",
+    s.storyboard ? `The storyboard sketch (rough framing from the Story stage: where everyone stands, how big they are in the frame, which way they face, their moods and the movement. Use it for the composition, in the style's look, with the real set and characters; if it disagrees with the card, follow the card):\n${s.storyboard}` : "",
     s.sound ? `What we hear besides the words (for the timing of the action: a gesture or a move lands on the sound): ${s.sound}` : "",
-    s.lines.length ? `What's said (times from the shot's start):\n${s.lines.map((l) => `- ${l.start.toFixed(2)} s, ${l.who}: "${l.text}"${l.seconds ? ` (${l.seconds.toFixed(2)} s)` : " (not recorded yet: allow ~2.5 words a second)"}`).join("\n")}` : "Nothing is said in this shot.",
-    "Do it in this order: place the characters where the card needs them in the set; frame and move the shot camera (the style's camera rules); then the acting (faces, gestures, moves) timed to the words. Check with look (frames mode) and fix what's wrong.",
+    s.lines.length ? `What's said (times from the shot's start):\n${s.lines.map((l) => `- ${l.start.toFixed(2)} s, ${l.who}: "${l.text}"${l.seconds ? ` (${l.seconds.toFixed(2)} s)` : " (not recorded yet: allow ~2.5 words a second)"}${l.words?.length ? `\n  word by word (s → frame): ${l.words.map((w) => `${w.text} ${w.start.toFixed(2)}→${Math.round(w.start * fps) + 1}`).join(", ")}` : ""}`).join("\n")}` : "Nothing is said in this shot.",
+    "Do it in this order: first plan the action beats and land each on its word or sound (who does what, when); then stage the characters' movement through the set (where they start, where they go: they arrive, step, walk, lean, they don't wait on their marks); then the shot camera that serves that action (the style's camera rules); then the faces, gestures and life on top. Check with look (frames mode) and fix what's wrong.",
     FRAMING,
     ACTING,
     typed,

@@ -351,7 +351,30 @@ def open(path):
     return {"file": bpy.data.filepath, "tagged": tag()}
 
 
+def tidy_set():
+    """A set's loose objects (straight in its scene, in no collection) go into its "Set" collection. Shots bring a
+    set in by its collections, so a loose object (Loranze AI building a tunnel, a sign, the lights) would be missing
+    from every shot. Only for a set's own file (.../sets/<id>/item.blend). Returns how many it moved."""
+    p = (bpy.data.filepath or "").replace("\\", "/")
+    if "/sets/" not in p or not p.endswith("/item.blend"):
+        return 0
+    sc = bpy.context.scene
+    target = bpy.data.collections.get("Set")
+    if target is None or target.library:
+        return 0
+    if target.name not in sc.collection.children:
+        sc.collection.children.link(target)
+    n = 0
+    for o in list(sc.collection.objects):
+        if target not in o.users_collection:
+            target.objects.link(o)
+        sc.collection.objects.unlink(o)
+        n += 1
+    return n
+
+
 def save(path=None):
+    tidy_set()
     if path:
         bpy.ops.wm.save_as_mainfile(filepath=path)
     else:
@@ -671,10 +694,35 @@ def ping():
     return {"bridge": VERSION, "blender": bpy.app.version_string, "background": bpy.app.background}
 
 
+def sound(lines=(), music=None):
+    """The shot's sound, fresh: the recorded voice lines ({"file", "start"} seconds into the shot) and the video's
+    music ({"file", "offset"}: where the shot starts in the video, "volume"), as sound strips. Playback follows the
+    sound (audio sync), so playing the shot in the window sounds as it will in the render."""
+    sc = bpy.context.scene
+    sc.sync_mode = "AUDIO_SYNC"
+    ed = sc.sequence_editor or sc.sequence_editor_create()
+    strips = ed.strips if hasattr(ed, "strips") else ed.sequences
+    for s in list(strips):
+        if s.type == "SOUND" and (s.name.startswith("line ") or s.name.startswith("music")):
+            strips.remove(s)
+    fps = sc.render.fps / (sc.render.fps_base or 1)
+    rel = lambda f: bpy.path.relpath(f) if bpy.data.filepath else f
+    n = 0
+    for k, l in enumerate(lines or []):
+        if os.path.exists(l["file"]):
+            strips.new_sound(f"line {k + 1}", rel(l["file"]), channel=1 + (k % 2), frame_start=sc.frame_start + round(float(l["start"]) * fps))
+            n += 1
+    has_music = bool(music and os.path.exists(music["file"]))
+    if has_music:
+        m = strips.new_sound("music", rel(music["file"]), channel=3, frame_start=sc.frame_start - round(float(music.get("offset", 0)) * fps))
+        m.volume = float(music.get("volume", 0.35))
+    return {"lines": n, "music": has_music}
+
+
 METHODS = {
     "ping": ping, "open": open, "save": save, "tag": tag, "manifest": manifest, "set": set,
     "snapshot": snapshot, "restore": restore, "render_preview": render_preview, "render": render,
-    "run_python": run_python,
+    "run_python": run_python, "sound": sound,
     "duplicate": duplicate, "delete": delete, "add": add, "show_all": show_all, "frame": frame,
     "key_insert": key_insert, "key_delete": key_delete, "key_move": key_move, "set_range": set_range,
 }

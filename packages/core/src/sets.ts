@@ -115,10 +115,10 @@ export async function buildSet(p: string, as: string, { ask = "" }: { ask?: stri
   const names = Object.fromEntries(storyboard.cast.map((c) => [c.id, c.name]));
   const message = [
     `This file is a SET, not a shot: build the place "${x.name}"${x.about ? ` (${x.about})` : ""} for the video "${readProject(p).title}"${brief.topic ? ` (${brief.topic})` : ""}.`,
-    "Build the place only: no characters (they are made separately and put in later). Keep the empty \"Character size (not rendered)\": it shows how tall a character is (2.3 m, cartoon scale). Keep the camera, the sun and the sky, and change them to suit the place.",
-    `What happens here, shot by shot (the set must give every one of these a good background). The storyboard is the director's framing from the Story stage: build what it shows (the horizon, the big objects and where they stand), in the style's look:\n${shots.map((s) => `- ${s.id}: ${s.what || "(no description)"}${s.camera ? ` [${s.camera}]` : ""}${s.sketch?.length ? `\n  storyboard: ${sketchWords(s.sketch, names)}` : ""}`).join("\n")}`,
+    "Build the place only: no characters (they are made separately and put in later). Keep the empty \"Character size (not rendered)\": it shows how tall this style's characters are: build the place to their scale. Keep the camera, the sun and the sky, and change them to suit the place.",
+    `What happens here, shot by shot (the set must give every one of these a good background). The storyboard is rough framing from the Story stage: use it for the horizon and where the big objects stand, in the style's look; if it disagrees with the shot's words, follow the words:\n${shots.map((s) => `- ${s.id}: ${s.what || "(no description)"}${s.camera ? ` [${s.camera}]` : ""}${s.sketch?.length && !s.sketchStale ? `\n  storyboard: ${sketchWords(s.sketch, names)}` : ""}`).join("\n")}`,
     castIn.length ? `Characters who act here: ${castIn.join(", ")}.` : "",
-    "Frame the camera on the place's most telling view (9:16). Finish with a look through the camera.",
+    `Frame the camera on the place's most telling view (${readProject(p).frame ?? "the project's"} frame). Finish with a look through the camera.`,
     ask ? `The user adds: ${ask}` : "",
   ].filter(Boolean).join("\n\n");
   const r = await aiStart(p, setSlot(as), { message });

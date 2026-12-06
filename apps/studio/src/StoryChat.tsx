@@ -8,7 +8,7 @@ import { LogoMark, LoranzeLoading } from "./MissionControl.tsx";
 import { AnimatePresence, Collapse, SPRING, motion } from "./motion.tsx";
 import { useStory } from "./StoryBoard.tsx";
 
-const Bubble = ({ you, children }: { you?: boolean; children: React.ReactNode }) => (
+export const Bubble = ({ you, children }: { you?: boolean; children: React.ReactNode }) => (
   <div className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed whitespace-pre-line [overflow-wrap:anywhere] ${you ? "self-end rounded-br-md bg-mark text-mark-text" : "self-start rounded-bl-md bg-panel text-ink shadow-raise"}`}>{children}</div>
 );
 
@@ -16,7 +16,7 @@ const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./,
 
 /** Loranze AI's words, read cleanly: **bold** as bold, [name](link) as a link, bare links shortened, and a closing
  * "Sources:" list as small chips under the words instead of a wall of addresses. */
-function Said({ text }: { text: string }) {
+export function Said({ text }: { text: string }) {
   const m = text.match(/\n\s*(?:\*\*)?sources:?(?:\*\*)?:?\s*\n([\s\S]*)$/i);
   const body = (m ? text.slice(0, m.index) : text).replace(/^#+\s*/gm, "").replace(/^\s*[-*]\s+/gm, "• ").trim();
   const sources = m ? [...m[1]!.matchAll(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|(https?:\/\/[^\s)]+)/g)].map((x) => ({ name: x[1] ?? host(x[3]!), url: x[2] ?? x[3]! })) : [];
@@ -109,7 +109,7 @@ function Steps3({ project, story }: { project: string; story: Story }) {
 /** Quick asks over the box: one click, Loranze AI does it. */
 const QUICK: [string, string][] = [
   ["Three new hooks", "Give me three new hooks, stronger than these: each the first 2 seconds, what we see and the first words."],
-  ["Sketch every shot", "Redraw the sketch of every shot so each reads clearly as a storyboard thumbnail: who's where, how big, and the movement."],
+  ["Sketch every shot", "Redraw the sketch of every shot so each matches its words and reads clearly as a storyboard thumbnail: who's where, how big, and the movement."],
   ["Tighter", "Make it tighter: cut what doesn't earn its place, keep the length, and keep the hook."],
   ["Funnier", "Make it funnier without losing the facts: better gags in the action and sharper lines."],
   ["Sound pass", "Do a sound pass: give every shot its effects and the music's cues, so the rhythm builds to the end."],

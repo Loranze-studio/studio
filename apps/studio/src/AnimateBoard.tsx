@@ -105,6 +105,8 @@ export function ShotHead({ id, shot }: { id: string; shot: string | null }) {
   const [ask, setAsk] = useState("");
   const [busy, setBusy] = useState(false);
   const [sure, setSure] = useState(false);   // "Start over" throws work away: a second click
+  const [playing, setPlaying] = useState(false);
+  useEffect(() => onEvent((ev) => { if (ev.type === "frame" && (!("shot" in ev) || ev.shot === shot)) setPlaying(!!ev.playing); }), [shot]);
   const s = state?.shots.find((x) => x.id === shot);
   if (!state) return null;
   if (!s) return <p className="muted small">Pick a shot on the left. Loranze puts it together from its card, then Loranze AI acts it out here in Blender.</p>;
@@ -119,6 +121,23 @@ export function ShotHead({ id, shot }: { id: string; shot: string | null }) {
       <p className="small">{s.what}</p>
       {s.camera && <p className="muted small">Camera: {s.camera}</p>}
       {s.lines.map((l) => <p key={l.id} className="small line-said"><span className="muted">{l.who}:</span> “{l.text}”</p>)}
+      {s.made && (() => {
+        const voiced = s.lines.filter((l) => l.seconds != null).length;
+        const heard = [voiced ? `${voiced === s.lines.length ? "the voice" : `${voiced} of ${s.lines.length} lines`}` : s.lines.length ? "no voice yet (record it in Voice)" : "no lines", state.music ? "the music" : "no music"];
+        const toggle = async () => {
+          try {
+            if (!playing) await api.frame(id, s.id, 1).catch(() => {});   // from the start of the shot
+            const r = await api.play(id, s.id, !playing);
+            setPlaying(r.playing);
+          } catch (e) { setErr(message(e)); }
+        };
+        return (
+          <div className="flex items-center gap-2.5 py-1">
+            <button className="btn" onClick={toggle} title="Play the shot in Blender from the start, with its sound (Space plays from where the playhead is)">{playing ? "❚❚ Pause" : "▶ Play the shot"}</button>
+            <span className="muted small">With {heard.join(" and ")}</span>
+          </div>
+        );
+      })()}
       {err && <p className="danger small" onClick={() => setErr(null)}>{err}</p>}
       <div className="ask">
         {!s.animated && s.made && <p><strong>Nothing moves in this shot yet.</strong> It's put together (the set, the characters, the camera), but play shows a still picture until it's acted out.</p>}

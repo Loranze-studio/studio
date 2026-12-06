@@ -1,7 +1,13 @@
 {
-  "name": "Toon Shorts",
-  "about": "Big-headed flat cartoon people in a rich, real-feeling 3D world. Wide lenses, a camera that never holds still, narrated.",
-  "dims": ["3d"],
-  "frame": "9:16",
-  "colours": ["#f6f03b", "#3b82f6", "#f97361", "#1b1b1b"]
+ "name": "Toon Shorts",
+ "about": "Flat 2.5D cartoon characters that never stop acting, in a bright, detailed, busy 3D world. Wide lenses, a camera that never holds still, narrated.",
+ "dims": [
+  "3d"
+ ],
+ "colours": [
+  "#f6f03b",
+  "#3b82f6",
+  "#f97361",
+  "#1b1b1b"
+ ]
 }

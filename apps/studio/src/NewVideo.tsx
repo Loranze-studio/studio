@@ -83,7 +83,7 @@ export function NewVideo({ onMade, theme }: { onMade: (id: string) => void; them
 
   const shown = (styles ?? []).filter((s) => s.dims.includes(d.dim));
   const style = shown.find((s) => s.id === d.style);
-  const pickStyle = (s: StyleCard) => set({ style: s.id, frame: s.frame });
+  const pickStyle = (s: StyleCard) => set({ style: s.id });   // the frame is the video's own setting, not the style's
   // a 2D/3D switch keeps the style if it has both, else takes the first of the other kind
   useEffect(() => { if (styles && !style && shown[0]) pickStyle(shown[0]); }, [styles, d.dim]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -163,7 +163,7 @@ export function NewVideo({ onMade, theme }: { onMade: (id: string) => void; them
             {shown.map((s) => (
               <motion.button key={s.id} type="button" role="radio" aria-checked={s.id === d.style} className={`nv-style ${s.id === d.style ? "on" : ""}`} onClick={() => pickStyle(s)}
                 whileHover={{ y: -2, transition: SPRING.soft }} whileTap={{ scale: 0.985, transition: SPRING.snappy }}>
-                <span className="nv-style-head"><Swatch colours={s.colours} /><strong>{s.name}</strong><span className="tag">{s.frame}</span></span>
+                <span className="nv-style-head"><Swatch colours={s.colours} /><strong>{s.name}</strong></span>
                 <span className="muted small">{s.about}</span>
               </motion.button>
             ))}
@@ -178,7 +178,6 @@ export function NewVideo({ onMade, theme }: { onMade: (id: string) => void; them
           <div className="pills">
             {FRAMES.map((f) => <Pill key={f.v} on={d.frame === f.v} onClick={() => set({ frame: f.v })} title={f.hint}><span className={`nv-frame f${f.v.replace(":", "x")}`} aria-hidden="true" />{f.label}</Pill>)}
           </div>
-          <Collapse open={!!style && d.frame !== style!.frame}><p className="muted small nv-note">{style?.name} is made for {style?.frame}; other frames work, but its cameras are tuned for {style?.frame}.</p></Collapse>
         </fieldset>
         <fieldset className="nv-field">
           <legend className="label">Length</legend>

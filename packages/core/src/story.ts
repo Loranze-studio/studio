@@ -91,7 +91,7 @@ function writeReadable(p: string, brief: Brief, sb: Storyboard) {
     s.push(`## ${sc.title || sc.id}${sc.set ? ` (set: ${sc.set})` : ""}`, "");
     for (const sh of sc.shots) {
       s.push(`**${sh.id}** · ${sh.seconds} s · ${sh.what}${sh.camera ? ` _(${sh.camera})_` : ""}`, "");
-      const drawn = sketchWords(sh.sketch, Object.fromEntries(sb.cast.map((c) => [c.id, c.name])));
+      const drawn = sketchWords(sh.sketch, Object.fromEntries(sb.cast.map((c) => [c.id, c.name])), sh.sketchStale);
       if (drawn) s.push(`- Storyboard: ${drawn}`);
       if (sh.sound) s.push(`- Sound: ${sh.sound}`);
       if (drawn || sh.sound) s.push("");
@@ -130,6 +130,16 @@ export function writeStory(p: string, update: unknown, { by = "user" }: { by?: s
   storyboard.cast = listed(storyboard.cast ?? [], new Set(storyboard.scenes.flatMap((sc) => sc.shots.flatMap((sh) => sh.cast))));
   storyboard.sets = listed(storyboard.sets ?? [], new Set(storyboard.scenes.flatMap((sc) => [sc.set, ...sc.shots.map((sh) => sh.set)]).filter(Boolean)));
   for (const sc of storyboard.scenes) for (const sh of sc.shots) if (sh.set === null || sh.set === sc.set) delete sh.set;
+  // the shot's words win: a sketch whose shot was changed by hand is out of date until Loranze AI draws it again
+  if (clean.storyboard) {
+    const before = new Map(now.storyboard.scenes.flatMap((sc) => sc.shots).map((sh) => [sh.id, sh]));
+    for (const sh of storyboard.scenes.flatMap((sc) => sc.shots)) {
+      if (!sh.sketch) { delete sh.sketchStale; continue; }
+      if (by === "ai") { delete sh.sketchStale; continue; }
+      const old = before.get(sh.id);
+      if (by === "user" && old && (old.what !== sh.what || old.camera !== sh.camera)) sh.sketchStale = true;
+    }
+  }
   snapshot(p);
   writeJson(path.join(storyDir(p), "brief.json"), brief);
   writeJson(path.join(storyDir(p), "storyboard.json"), storyboard);
@@ -277,8 +287,8 @@ function id(v: unknown, fallback: string | null): string | null { const s = slug
  * movement, the words on screen. The storyboard is the director's framing; the builders follow it in the style's look.
  */
 const POSE_WORDS: Record<string, string> = { stand: "standing", walk: "walking", run: "running", point: "pointing", cheer: "cheering, arms up", sit: "sitting", fall: "falling" };
-export function sketchWords(shapes: SketchShape[] | undefined, names: Record<string, string> = {}): string {
-  if (!shapes?.length) return "";
+export function sketchWords(shapes: SketchShape[] | undefined, names: Record<string, string> = {}, stale = false): string {
+  if (!shapes?.length || stale) return "";
   const at = (x: number, y: number) => `${y < 34 ? "top" : y < 67 ? "middle" : "bottom"} ${x < 34 ? "left" : x < 67 ? "centre" : "right"}`;
   const who = (l?: string) => (l ? names[l.toLowerCase()] ?? l : null);
   const dir = (dx: number, dy: number) => [dy < -8 ? "up" : dy > 8 ? "down" : "", dx < -8 ? "left" : dx > 8 ? "right" : ""].filter(Boolean).join(" and ") || "in place";
@@ -460,7 +470,7 @@ function cleanStoryboard(sb: Raw, knownCast: Entry[] = []): CleanStoryboard {
         lines: [...new Set([...own, ...told])],
         // a shot somewhere other than its scene's set (the scene cuts between places)
         ...(sh?.set ? { set: id(typeof sh.set === "object" ? sh.set.id ?? sh.set.name : sh.set, null) } : {}),
-        ...(() => { const k = cleanSketch(sh?.sketch); return k ? { sketch: k } : {}; })(),
+        ...(() => { const k = cleanSketch(sh?.sketch); return k ? { sketch: k, ...(sh?.sketchStale === true ? { sketchStale: true } : {}) } : {}; })(),
         ...(text(sh?.sound, 200) ? { sound: text(sh?.sound, 200) } : {}),
       };
     });

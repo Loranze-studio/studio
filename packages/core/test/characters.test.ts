@@ -57,7 +57,7 @@ describe("a look", () => {
   });
   it("keeps only what the template can build", () => {
     const v = vocabulary("toon-shorts");
-    const l = cleanLook({ build: "huge", height: 3, hair: { style: "spiky", colour: "D9532B" }, shirt: "#123456",
+    const l: any = cleanLook({ build: "huge", height: 3, hair: { style: "spiky", colour: "D9532B" }, shirt: "#123456",
       extras: ["glasses", "jetpack", "glasses"], face: { eyes: "lasers", mouth: "grin" }, pose: "wave" }, v, "pip");
     assert.equal(l.build, "regular");
     assert.equal(l.height, 1.2);
@@ -66,6 +66,42 @@ describe("a look", () => {
     assert.deepEqual(l.extras, ["glasses"]);
     assert.deepEqual(l.face, { eyes: "dots", brows: "flat", mouth: "grin" });
     assert.equal(l.pose, "wave");
+  });
+  it("checks a look against any style's declared fields, knowing nothing of what they mean", () => {
+    // a made-up style: a furry puppet with ears and a scarf
+    const v = { style: "puppets", palette: ["#112233"], aliases: { "fur": "fur.colour", "colours.scarf": "scarf" },
+      fields: [
+        { path: "ears", kind: "one", list: ["floppy", "pointy"], default: "pointy", group: "Head" },
+        { path: "fur.colour", kind: "colour", default: "palette", group: "Body" },
+        { path: "scarf", kind: "colour", optional: true, group: "Body" },
+        { path: "size", kind: "range", min: 0.5, max: 2, default: 1, group: "Body" },
+        { path: "mood", kind: "one", list: "moods", default: "calm", group: "Face" },
+      ], moods: ["calm", "grumpy"] } as never;
+    assert.deepEqual(cleanLook({ ears: "floppy", fur: "#AABBCC", colours: { scarf: "#ff0000" }, size: 9, mood: "grumpy", wings: true }, v),
+      { ears: "floppy", fur: { colour: "#aabbcc" }, scarf: "#ff0000", size: 2, mood: "grumpy" });
+    assert.deepEqual(cleanLook({}, v, "x"), { ears: "pointy", fur: { colour: "#112233" }, size: 1, mood: "calm" });
+  });
+  it("checks a list field item by item against its own fields, keeping at most its max", () => {
+    const v = { style: "puppets", fields: [
+      { path: "badges", kind: "list", max: 2, group: "Body", fields: [
+        { path: "shape", kind: "one", list: ["star", "dot"], default: "dot", group: "" },
+        { path: "colour", kind: "colour", default: "#ffffff", group: "" },
+        { path: "size", kind: "range", min: 0.5, max: 2, default: 1, group: "" },
+      ] },
+    ] } as never;
+    assert.deepEqual(cleanLook({ badges: [{ shape: "star", colour: "#FF0000", size: 9, glitter: true }, "nonsense", { shape: "cube" }, { shape: "star" }] }, v),
+      { badges: [{ shape: "star", colour: "#ff0000", size: 2 }, { shape: "dot", colour: "#ffffff", size: 1 }] });
+    assert.deepEqual(cleanLook({}, v), { badges: [] });
+  });
+  it("reads colours written as one map, and the style shows the AI a whole look", () => {
+    const v = vocabulary("toon-shorts");
+    const l: any = cleanLook({ hair: "curly", sleeves: "long", details: ["pocket"], lower: "trousers", extras: ["cap"],
+      colors: { hair: "#6B3E1F", top: "#2F6FD6", lower: "#2a2a2a", cap: "#D62B2B" } }, v, "tess");
+    assert.deepEqual([l.hair.style, l.hair.colour, l.shirt.colour, l.shirt.sleeves, l.lower.kind, l.lower.colour, l.extra_colour],
+      ["curly", "#6b3e1f", "#2f6fd6", "long", "trousers", "#2a2a2a", "#d62b2b"]);
+    assert.deepEqual(l.shirt.details, ["pocket"]);
+    const ex: any = cleanLook(v.example, v, "x");
+    assert.equal(ex.shirt.colour, "#2f6fd6");   // the example is a look the template builds as it is
   });
 });
 
@@ -92,7 +128,7 @@ describe("the cast", () => {
     assert.ok(existsSync(path.join(itemDir("character", "alfie"), "item.blend")));
     const alfie = readCast(a).cast[0];
     assert.deepEqual(alfie.use, { kind: "character", as: "alfie", id: "alfie", from: "library", version: 1 });
-    assert.equal(alfie.item!.look!.hair.style, "side");
+    assert.equal((alfie.item!.look as any).hair.style, "side");
     assert.equal(alfie.item!.thumb, true);
     assert.deepEqual(readProject(a).uses.map((u) => u.as), ["alfie"]);
   });
@@ -106,13 +142,13 @@ describe("the cast", () => {
 
   it("asks before changing a character another video uses: everywhere…", async () => {
     assert.deepEqual(asked(setLook(a, "alfie", { hair: { style: "spiky" } })), ["Truce part 2"]);
-    assert.equal(readCast(a).cast[0].pending!.hair.style, "spiky");
+    assert.equal((readCast(a).cast[0].pending as any).hair.style, "spiky");
     const done = built(a, "alfie");
     resolvePending(a, "alfie", "everywhere");
     await done;
     assert.equal(readCast(a).cast[0].item!.version, 2);
     const inB = readCast(b).cast[0];
-    assert.equal(inB.item!.look!.hair.style, "spiky");   // the other video sees the change…
+    assert.equal((inB.item!.look as any).hair.style, "spiky");   // the other video sees the change…
     assert.equal(inB.newer, true);                    // …and is told it changed
   });
 
@@ -123,9 +159,9 @@ describe("the cast", () => {
     await done;
     const inB = readCast(b).cast[0];
     assert.equal(inB.use!.from, "project");
-    assert.equal(inB.item!.look!.hair.style, "bald");
+    assert.equal((inB.item!.look as any).hair.style, "bald");
     assert.ok(existsSync(path.join(itemDir("character", "alfie", b), "item.blend")));
-    assert.equal(readCast(a).cast[0].item!.look!.hair.style, "spiky");
+    assert.equal((readCast(a).cast[0].item!.look as any).hair.style, "spiky");
     // no one else uses the library's Alfie now: changing it there doesn't ask
     assert.equal(started(setLook(a, "alfie", { hair: { style: "bowl" } })).started, true);
     await built(a, "alfie");

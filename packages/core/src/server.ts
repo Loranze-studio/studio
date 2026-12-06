@@ -17,14 +17,14 @@ import { prepareBlenderMcp } from "@loranze/agent";
 import { sayLine, stopSay } from "./rough.ts";
 import { chooseHook, draftStory, hookVersions, kickoffStory, readStory, readStoryChat, useTopic, setStage, stageStatus, storyAiStart, storyAiStop, storyUndo, writeStory } from "./story.ts";
 import { acceptNewer, answerPending, castAiStart, castAiStop, changeLook, libraryThumb, readCast, selectCharacter, showSelected, thumbFile, useFromLibrary } from "./characters.ts";
-import { animateAll, animateShot, makeShot, makeShots, openShot, readAnimate, stopAnimateAll } from "./animate.ts";
+import { animateAll, animateShot, makeShot, makeShots, openShot, readAnimate, shotSound, stopAnimateAll } from "./animate.ts";
 import { buildSet, keepSetHere, librarySetThumb, readSets, selectSet, setThumb, showSelectedSet, useSet } from "./sets.ts";
 import { readRender, renderAll, stopRender } from "./render.ts";
 import { lineFile, readVoice, recordVoice, setVoice, stopRecording, voices } from "./voice.ts";
 import { dashboard, readActivity, readProduction, recoverProduction } from "./production.ts";
 import { connections } from "./connections.ts";
 import { keepCoreLog, revealLog, tailLog } from "./logs.ts";
-import { lastView, setTheme, showOverview, slotDir, theme, aiStart, aiStop, cameraToView, closeAll, currentView, edit, follow, followAll, goToFrame, manifest, openView, placeWindow, play, preview, select, setObject, startHub, status, undo, windowUi } from "./shots.ts";
+import { lastView, setTheme, showOverview, slotDir, theme, aiStart, aiStop, cameraToView, closeAll, currentView, edit, follow, followAll, goToFrame, manifest, openView, placeWindow, play, preview, setSound, select, setObject, startHub, status, undo, windowUi } from "./shots.ts";
 
 const STUDIO = process.env.LORANZE_STUDIO_DIR || path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../apps/studio/dist");
 const TOKEN = process.env.LORANZE_TOKEN || randomBytes(24).toString("hex");
@@ -144,7 +144,12 @@ const routes: Route[] = [
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/undo$/, ([p, s]) => undo(p, s)],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/window$/, ([p, s], b) => windowUi(p, s, b)],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/select$/, ([p, s], b) => select(p, s, b)],
-  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/play$/, ([p, s], b) => play(p, s, b.on)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/play$/, async ([p, s], b) => {
+    // starting to play: the shot's sound first (lines recorded since it was made, the music), so it plays as it renders
+    const sound = b.on === false ? null : shotSound(p, s);
+    if (sound) await setSound(p, s, sound).catch((e) => console.log(`sound for ${p}/${s}: ${(e as Error).message}`));
+    return play(p, s, b.on);
+  }],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/edit$/, ([p, s], b) => edit(p, s, b.op, b.params)],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/frame$/, ([p, s], b) => goToFrame(p, s, b.frame)],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/shots\/([a-z0-9-]+)\/ai$/, ([p, s], b) => aiStart(p, s, b)],

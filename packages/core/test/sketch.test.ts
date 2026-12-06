@@ -10,7 +10,9 @@ const home = mkdtempSync(path.join(tmpdir(), "loranze-sketch-"));
 process.env.LORANZE_HOME = home;
 const { cleanSketch, cleanStory, sketchWords, writeStory } = await import("../src/story.ts");
 const { createProject } = await import("../src/projects.ts");
-const { readAnimate } = await import("../src/animate.ts");
+const { readAnimate, shotSound } = await import("../src/animate.ts");
+const { projectPath, writeJson } = await import("../src/projects.ts");
+const { mkdirSync, writeFileSync } = await import("node:fs");
 after(() => rmSync(home, { recursive: true, force: true }));
 
 describe("shot sketches", () => {
@@ -67,5 +69,39 @@ describe("the storyboard, for the builders", () => {
     const sh = readAnimate(p).shots[0]!;
     assert.match(sh.storyboard, /Pip running at the bottom centre/);
     assert.equal(sh.sound, "wind");
+  });
+  it("the words win: a shot changed by hand has an outdated sketch until the AI draws it again", () => {
+    const p = createProject({ title: "Words win" }).id;
+    const board = (what: string, stale?: boolean) => ({ storyboard: { scenes: [{ id: "s1", shots: [{ id: "s1-01", seconds: 3, what, cast: [],
+      sketch: [{ t: "figure", x: 50, y: 80, h: 40, label: "pip" }], ...(stale ? { sketchStale: true } : {}) }] }], lines: [] } });
+    writeStory(p, board("Pip runs"), { by: "ai" });
+    assert.equal(readAnimate(p).shots[0]!.storyboard.length > 0, true);
+    writeStory(p, board("Pip sits on a bench"));   // by hand
+    assert.equal(readAnimate(p).shots[0]!.storyboard, "");
+    writeStory(p, board("Pip sits on a bench", true));   // another hand change keeps it outdated
+    assert.equal(readAnimate(p).shots[0]!.storyboard, "");
+    writeStory(p, board("Pip sits on a bench"), { by: "ai" });   // redrawn
+    assert.match(readAnimate(p).shots[0]!.storyboard, /standing at the bottom centre/);
+  });
+  it("a shot plays with its sound as it is now: the recorded lines, and the music from where the shot starts", () => {
+    const p = createProject({ title: "Sound" }).id;
+    writeStory(p, { storyboard: { cast: [], scenes: [{ id: "s1", shots: [
+      { id: "a", seconds: 3, what: "one", cast: [], lines: ["l1"] },
+      { id: "b", seconds: 4.5, what: "two", cast: [], lines: ["l2", "l3"] },
+    ] }], lines: [{ id: "l1", who: "narrator", text: "Hi" }, { id: "l2", who: "narrator", text: "There" }, { id: "l3", who: "narrator", text: "Again" }] } });
+    const audio = path.join(projectPath(p), "audio");
+    mkdirSync(path.join(audio, "lines"), { recursive: true });
+    for (const l of ["l1", "l2", "l3"]) writeFileSync(path.join(audio, "lines", `${l}.mp3`), "x");
+    writeJson(path.join(audio, "timing.json"), { lines: { l1: { seconds: 2 }, l2: { seconds: 1.5 } } });   // l3 not recorded yet
+    let b = shotSound(p, "b")!;
+    assert.deepEqual(b.lines.map((l) => [path.basename(l.file), l.start]), [["l2.mp3", 0]]);
+    assert.equal(b.music, null);
+    assert.equal(readAnimate(p).music, null);
+    writeFileSync(path.join(audio, "music.mp3"), "x");
+    b = shotSound(p, "b")!;
+    assert.equal(b.music!.offset, 3);   // shot b starts 3 s into the video
+    assert.equal(shotSound(p, "a")!.music!.offset, 0);
+    assert.equal(readAnimate(p).music, "music.mp3");
+    assert.equal(shotSound(p, "nope"), null);
   });
 });

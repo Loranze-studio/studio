@@ -68,7 +68,23 @@ export function formatBrief(type: string | null | undefined, mode: Mode = "blend
 export function styleBrief(style: string | null | undefined, mode: Mode = "blender") {
   if (!style || !/^[a-z0-9-]+$/.test(style)) return "";
   const f = path.join(STYLES_DIR, style, ({ blender: "director.md", cast: "characters.md" } as Partial<Record<Mode, string>>)[mode] ?? "story.md");
-  return existsSync(f) ? `\n\n# This project's style\n\n${readFileSync(f, "utf8")}` : "";
+  // {{style_dir}}: where the style's own files are (its kit, its templates), so the brief can tell the AI to load them
+  const brief = existsSync(f) ? `\n\n# This project's style\n\n${readFileSync(f, "utf8").replaceAll("{{style_dir}}", path.join(STYLES_DIR, style))}` : "";
+  return brief + designBrief(style);
+}
+
+/** A style's design language (styles/<style>/design.json): what every video in it is made of, as measured numbers
+ *  (voice pace, edit, camera, captions, look, sound, characters, world). Every stage sees it, so a style is absorbed
+ *  by dropping its files in, never by changing Loranze. */
+export function designBrief(style: string) {
+  const f = path.join(STYLES_DIR, style, "design.json");
+  if (!existsSync(f)) return "";
+  try {
+    const d = JSON.parse(readFileSync(f, "utf8"));
+    delete d.about;
+    delete d.references;
+    return `\n\n# This style's design language (measured from its reference videos: match these numbers)\n\n${JSON.stringify(d, null, 1)}`;
+  } catch { return ""; }
 }
 
 /** What went wrong in a turn, for later: ~/Loranze/logs/ai.log */

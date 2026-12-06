@@ -7,7 +7,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { BLENDER_DIR, findBlender } from "@loranze/blender";
-import { readAnimate } from "./animate.ts";
+import { readAnimate, shotSound } from "./animate.ts";
 import { stageStatus } from "./story.ts";
 import { projectPath, readJson, shotPath, writeJson } from "./projects.ts";
 import { broadcast, saveOpenShot } from "./shots.ts";
@@ -117,7 +117,15 @@ export async function renderAll(p: string, { engine = "eevee", quality = "draft"
         const blend = path.join(shotPath(p, row.id), "shot.blend");
         const clip = clipOf(p, row.id, eng, qual);
         clips.push(clip);
-        if (!fresh && existsSync(clip) && statSync(clip).mtimeMs > statSync(blend).mtimeMs) {
+        // the shot's sound as it is now (lines recorded since it was made, the music): same as playing it
+        const sound = shotSound(p, row.id);
+        const soundSpec = path.join(rendersDir(p), "shots", `${row.id}.sound.json`);
+        if (sound) writeJson(soundSpec, sound);
+        // what the clip is made of: the shot, the set and characters it links (changed in World or Characters), the sound
+        const parts = readJson<{ set?: { file: string } | null; cast?: { file: string | null }[] }>(path.join(shotPath(p, row.id), "assemble.json"), {});
+        const used = [parts.set?.file, ...(parts.cast ?? []).map((c) => c.file), ...(sound ? [...sound.lines.map((l) => l.file), ...(sound.music ? [sound.music.file] : [])] : [])];
+        const newest = Math.max(statSync(blend).mtimeMs, ...used.filter((f): f is string => !!f && existsSync(f)).map((f) => statSync(f).mtimeMs));
+        if (!fresh && existsSync(clip) && statSync(clip).mtimeMs > newest) {
           row.status = "reused";
           tell(p);
           continue;
@@ -127,7 +135,7 @@ export async function renderAll(p: string, { engine = "eevee", quality = "draft"
         tell(p);
         const t0 = Date.now();
         let lastTell = 0;
-        await runBlender(job, ["-b", blend, "--factory-startup", "--python", path.join(BLENDER_DIR, "render_shot.py"), "--", clip + ".part", eng, qual], (l) => {
+        await runBlender(job, ["-b", blend, "--factory-startup", "--python", path.join(BLENDER_DIR, "render_shot.py"), "--", clip + ".part", eng, qual, ...(sound ? [soundSpec] : [])], (l) => {
           const m = /^LORANZE_FRAME (\d+) (\d+)/.exec(l);
           if (!m) return;
           row.frame = +m[1];

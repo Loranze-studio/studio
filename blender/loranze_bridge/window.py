@@ -415,6 +415,9 @@ def play(on=None):
         ctx = _override()
         if ctx is None:
             raise ValueError("playing needs Blender's window")
+        sc = bpy.context.scene
+        if not playing and sc.frame_current >= sc.frame_end:
+            sc.frame_set(sc.frame_start)   # played to the end: play from the start
         with ctx:
             bpy.ops.screen.animation_play()
     return not playing if on is None else bool(on)

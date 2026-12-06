@@ -214,10 +214,11 @@ function Panel({ sh, n, hook, frame, names, lines, all, onSave, onMove, onRemove
       exit={{ opacity: 0, scale: 0.96, transition: { duration: 0.15 } }} whileHover={{ y: -3, transition: SPRING.soft }}
       className={`group flex flex-col gap-1.5 rounded-2xl bg-panel p-2.5 shadow-raise ${saying ? "outline-3 outline-accent outline-solid" : hook ? "outline-2 outline-mark outline-solid" : ""}`}>
       <div className="relative">
-        <Sketch shapes={drawn ? sh.sketch! : roughSketch(sh, names)} frame={frame} w={600} faint={!drawn} className="h-auto w-full border border-solid border-line" />
+        <Sketch shapes={drawn ? sh.sketch! : roughSketch(sh, names)} frame={frame} w={600} faint={!drawn || !!sh.sketchStale} className="h-auto w-full border border-solid border-line" />
         <span className="absolute top-1.5 left-1.5 rounded-md bg-ink/80 px-1.5 py-0.5 text-[11px] font-bold text-panel tabular-nums">{n}</span>
         {hook && <span className="absolute top-1.5 left-8 rounded-md bg-mark px-1.5 py-0.5 text-[10.5px] font-bold text-mark-text" title="The first shot is the hook: it decides whether people keep watching">Hook</span>}
         {!drawn && <span className="absolute top-1.5 right-1.5 rounded-md bg-panel/90 px-1.5 py-0.5 text-[10.5px] text-muted" title="Loranze AI hasn't sketched this shot: ask it to “Sketch every shot”">rough</span>}
+        {drawn && sh.sketchStale && <span className="absolute top-1.5 right-1.5 rounded-md bg-warm/90 px-1.5 py-0.5 text-[10.5px] font-semibold text-ink" title="You changed this shot's words since it was drawn: the words win, and the builders don't get this sketch until Loranze AI redraws it (“Sketch every shot”)">outdated</span>}
         <span className="absolute right-1.5 bottom-1.5 flex items-center rounded-md bg-panel/90 text-[11px] text-ink tabular-nums">
           <Field value={String(sh.seconds)} title="Seconds" className="w-8 border-0 bg-transparent p-0.5 text-right font-sans text-[11px] text-ink focus:outline-none" onSave={(v) => onSave({ ...sh, seconds: Number(v) || sh.seconds })} /><span className="pr-1.5">s</span>
         </span>
