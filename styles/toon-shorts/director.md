@@ -1,9 +1,8 @@
 # Toon Shorts: how to make it in Blender (the AI's brief for this style)
 
-Flat 2.5D cartoon characters, drawn in a fine warm-brown line with detailed clothes (seams, stitching, folds, soft
-shading) and always-white faces,
-living in a bright, detailed, REAL 3D world that never stops moving. The characters are cartoon cards; the world is
-real-feeling and busy. The contrast IS the style.
+Cartoon characters that read as flat drawings (a fine warm-brown line, detailed drawn clothes: seams, stitching,
+folds, soft shading; always-white faces) but are built as real 3D bodies, living in a bright, detailed, REAL 3D world
+that never stops moving. The characters are cartoons; the world is real-feeling and busy. The contrast IS the style.
 Vertical 9:16. The measured design language (pace, edit, camera, captions, look, sound) follows below: match it. The bar is the best "stick-figure in a 3D world" shorts: something moves, changes or reacts
 in every second of every shot.
 
@@ -24,7 +23,7 @@ import toon
   nervous asleep giggle laugh wink cheeky scheming determined worried embarrassed proud excited bored delighted
   suspicious terrified cringe talking), or `face(c, frame, eyes=…, brows=…, mouth=…)`; `blink`, `talk(c, start, end,
   text)`, `emote(c, frame, "sweat"|"blush"|"anger")`.
-- Turn: `turn(c, frame, -1…1)` slides the face across the head (the 2.5D three-quarter turn): turn a character
+- Turn: `turn(c, frame, -1…1)` turns the head (to its own left -1, right 1): turn a character
   towards whoever it talks to or looks at.
 - Body: `gesture(c, frame, pose, hold)` (poses: hips relaxed point wave shrug up cheer fist think facepalm present
   hold cross point_up reach pray scared), `pose`, `giggle`, `laugh`, `hop`, `squash`, `nod`, `shake_head`, `tilt`,
@@ -41,7 +40,7 @@ import toon
   the other way, a 3-frame snap with the body thrown into it, overshoot, settle), `strike(c, frame, prop, "R")` (a
   big hit: up over the head, a beat at the top, down in 2 frames, a hard squash), `enter(c, start, end, (x, y))`
   (walk in from there to the mark), `approach(c, start, end, metres)` (come up to the lens), `ride(c, vehicle)` (in
-  a cart or lift: follows it but stays an upright card; NEVER parent a character to a moving thing).
+  a cart or lift: follows it, staying upright; NEVER parent a character to a moving thing).
 - Camera: `place(frame, target, size, angle, side)`, `fly(start, end, [(target, size, angle, side), …])` (one
   continuous flight through places: the main tool), `move(start, end, kind, target, amount)` (push pull orbit crane
   truck creep rise_reveal), `cut(frame, target, size, angle, side)` (only for a real jump),
@@ -106,16 +105,49 @@ travels, or if the camera rushes on an action. Fix it, don't explain it.
   returns the miss; above 0.03 move the prop closer to the body (a tea table can be below a tall character's reach:
   give them a higher surface or bend their knees). `knees(c, frame, bend)` for
   a braced, crouched stance; lean and tilt into every effort. Move them through the set: `walk` in, `walk` across, `pop_in`.
-- **The characters are 2D drawings from EVERY camera angle (2.5D that looks 2D).** `liven()` calls `toon.paper()`:
-  each card lies in the camera's picture plane, up kept up, leaning back about its hips when the camera is above (never tipping at a low camera). And the drawing is REDRAWN for the camera's height (2.5D that looks 2D, automatic, no keys): from above, the hair spreads over the crown, the face slides down the head and the body and legs foreshorten under a bigger head, so a high shot shows the top of their heads; from below, the face rides up and the legs stretch away. Use high and low angles freely: they read. Each character also has a direction it faces in the world (`face_to(c, frame, point or degrees)`; 0 = facing -Y): from wherever the camera stands it is drawn front, three-quarter, profile or from behind (back of the head, no face), so turn people to whoever they talk to and orbit round them: the camera shows their side and back. From high above it tilts back and
-  you look down on the whole drawing (the reference: Tess seen from above on the tower is a full, undistorted
-  drawing); from low it leans forward; at the edge of a wide lens it never skews; when the camera orbits, the drawing
-  stays square to the lens instead of swivelling and thinning. Never rotate a character's root yourself, never parent
-  it to a moving thing (`ride()`), and call `paper()` again if the shot changes camera. A character lying down
-  (asleep, knocked flat) is still a whole drawing facing the lens: pose it lying in the picture, don't lay the card
-  on the ground. `flip()` turns it to face screen-left or screen-right.
+- **The characters are 3D bodies that read as the drawing, from EVERY camera angle.** `build()` draws the look and
+  turns it into volumes (a white ball head with the face on its front, a round bean with the drawn clothes laid on,
+  tube limbs, ball hands, an ink line round it all). `liven()` calls `toon.paper()`, which rigs each body: its
+  heading (`face_to(c, frame, point or degrees)`; 0 = facing -Y) turns it for real, and like an animator it cheats
+  towards the lens, the body a little and the head more, so a face never goes round the far side of the head: side-on
+  you still see the eyes and mouth. Use any camera height and orbit freely: they are solid. Turn people to whoever
+  they talk to; `turn()` turns a head; `away()` turns the back. Never rotate a character's root yourself (its heading
+  drives it). A rider sits `astride()` with its hips held on the saddle (a COPY_LOCATION named "Toon.Ride" to the
+  seat, mark it `c["toon_riding"] = True`).
+- **Bodies are solid: nobody goes through anybody or anything.** Characters never pass through each other, a mount,
+  a vehicle or a prop. `walk()` checks its path frame by frame against everyone and everything that moves and waits
+  until the way is clear, and RETURNS the frame it really arrives: key what follows (a grip, a line) from that frame.
+  Route a walk round a horse's head or a table with a waypoint (two walks), stand beside a mount (not in it), step a
+  person clear before a mount moves off, and run `overlaps()` before rendering: fix every one it prints.
+- **Gestures and tools in 3D:** a raised arm swings forwards on its own (a wave, a point, a cheer read from the front
+  and the side). A tool is used at the side of the body, in the plane of the working arm's shoulder: place the
+  character so the work (an anvil's bar, a nail, a pot) is in front of that shoulder, never in front of the belly.
+  A big blow (a hammer, an axe) lifts the tool past the shoulder until its head is over the head, holds a beat, then
+  whips down in an arc in 2-4 frames, lands with the handle a little downhill (the hand above the work), rebounds and
+  hovers; the body rocks back on the lift and drives forward into the hit. The other hand works too (tongs on the
+  hot iron, a hand steadying the nail).
 
-## The camera: never parked (measured: a new move every 0.8 s, swinging back and forth 3 times in 10 s)
+## The camera: one world, whip-panning between events (the core of the style)
+
+**Everything happens at once, and the camera swings between it.** The story's 3-4 events are not separate shots:
+they all play at the same time in ONE set (the smith hammering at the anvil while the knight rides in down the
+road; a kid on the swing while the dog digs and the mum calls from the window). The camera holds on one for 1-2.5 s,
+then WHIP-PANS (a big, fast turn of 60-180°, 0.25-0.35 s, smeared by motion blur) to the next, then back, so the
+viewer feels the whole place is alive and keeps watching to see what each corner is up to. Pans come first; a cut
+is rare (only to jump somewhere the camera can't swing to, or to reset), and never more than 2-3 in a short.
+
+- `tour(beats)` is the camera: a list of framings in time order (`frame`, `target`, `size`, `angle`, `side`; `at` to
+  pan from a fixed spot and let the lens frame a far event, e.g. a rider still far off down the road at 120 mm).
+  It whips into each (landing a few degrees past and settling), holds with a slow drift that follows a moving
+  target, and whips on. Plan it first: write the events' timelines side by side, then pick which one the camera is
+  on each second (whoever speaks or acts, the thing everyone reacts to), and whip at the moment the next one starts.
+- Keep a key action OFF a whip (it returns the whip frames): land on the event just before its hit or its line.
+- Stage for the swing: place the events round the camera's spot so the turns between them are big (90° and more),
+  and keep something in between to smear past (a post, a fire, a tree).
+- `report()` checks a tour: a whip every 0.9-2.6 s, the holds between them readable (slow).
+
+The measured rules below still hold INSIDE each hold (the drift, the sizes, the eases) and for a shot that isn't a
+tour:
 
 **Made for a restless viewer: this is not a documentary.** Every second shows something; nothing is described while
 the camera waits. Measured: 70% of seconds show a NEW picture (a new place, a new subject, or the same one at a very
@@ -126,9 +158,9 @@ different size or angle), and nothing holds still longer than 3 s.
   and the next starts about 0.2 s later. A long flight (5-10 s) chains 4-8 of them with no stop. Never a jerk,
   never a linear slide, never a parked frame: key every move with smooth eases (Bezier, auto-clamped), and
   check the curve has no kinks.
-- **Fast in rhythm, gentle in speed.** Restless does NOT mean whipping: the reference's picture slides only about
-  0.28 frame widths a second at its fastest (p90), so the view turns about 15-25 degrees a second and the camera
-  travels a few metres a second, and its frames read sharp. A new move every 0.6-1.2 s, never faster. Motion blur is
+- **Holds are gentle, whips are fast.** While the camera holds on an event the picture slides only about 0.28 frame
+  widths a second at its fastest (p90): the view turns 15-25 degrees a second and reads sharp. The speed lives in
+  the whips between events, not in the holds. A new move every 0.6-1.2 s, never faster. Motion blur is
   only a light smear on fast actions (a hammer blow). `report()` measures the speed and the pace and fails both
   extremes: fix it until it says ok.
 - **Half the seconds SHOW the thing.** About half the time a character is on screen (acting, holding a prop right up
@@ -143,17 +175,17 @@ different size or angle), and nothing holds still longer than 3 s.
   fly in over 2-4 s, pushing, orbiting and craning together, to a medium and then a close-up on the face. While they
   act, keep ORBITING one way and then back, drifting in and out: still only about a fifth of the time. Combine moves
   (orbit + push + crane), never one axis alone. Then dissolve to the next place.
-- **One place per beat.** Each piece of the story happens in its own place with its own character. Characters share
-  a frame only when the story brings them together.
+- **One set, many corners.** Each piece of the story happens in its own corner of ONE set, all at the same time;
+  the camera whips from corner to corner. Characters share a frame when the story brings them together.
 - **Fast actions smear:** turn motion blur on for the shot, so a swung prop and the arms holding it blur across 2-3
   frames (a hammer blow: a 0.2 s hold at the top, then down to the hit in about 0.1 s).
 
-- **Don't cut; fly.** The reference cuts only about 6 times a minute (shots of 2-20 s), yet the picture changes every
+- **Don't cut; whip or fly.** The reference cuts only about 6 times a minute (shots of 2-20 s), yet the picture changes every
   1-2 s, because one camera never stops travelling: it pushes into a face for the punchline, cranes up to the
   landmark, swoops down to the next character, orbits the prop. Plan each shot as a camera path through 3-6 places
   with `fly(start, end, [waypoints])` (each waypoint a target, a size and an angle), and use `cut()` only for a real
   jump (a reaction close-up, a different place).
-- **Change place or time with a dissolve** over the moving camera: 11 frames (about 0.4 s), never a hard cut.
+- **Change place or time (rare) with a dissolve** over the moving camera: 11 frames (about 0.4 s), never a hard cut.
 - `handheld` float under everything. A `punch_in` (x1.1) or a snap zoom on a surprise, 4-5 a minute.
 - Lens: WIDE (12-18 mm) for flights and places, 24-35 mm for close-ups. A close-up's face fills about half the
   frame width with the eyes 40-45% from the top. Faces are ALWAYS whole in frame for whoever acts.
@@ -192,7 +224,7 @@ Before finishing, look for any material without a texture (`loranze_untextured`)
 
 **Building a place (a set):** a world, not a stage.
 - **Realistic, fully 3D, like a good game engine.** The reference's world looks real: textured ground, real 3D
-  grass, real trees, detailed machines with brass, painted wood and steel. Only the characters are cartoon cards.
+  grass, real trees, detailed machines with brass, painted wood and steel. Only the characters are cartoons.
 - **Ground with relief:** a large terrain (300 m+) with gentle rolling hills to the horizon, paths and dirt patches
   where people walk; never a flat plane edge in view. Three layers, as the reference has them: the ground textured
   (`surface(ground, "grass")`, dirt patches `surface(patch, "dirt")`), then REAL 3D grass tufts over it near
@@ -225,15 +257,22 @@ Before finishing, look for any material without a texture (`loranze_untextured`)
   real materials, `ink_outline()` them.
 
 - **Props and sets are ALWAYS 3D.** Every prop and every piece of the set is a real 3D object (modelled or Poly
-  Haven), lit by the sun and casting a shadow. Only the characters are flat cards: never a cutout prop or a painted
-  backdrop for something the camera passes.
+  Haven), lit by the sun and casting a shadow. Only the characters are cartoons: never a cutout prop or a painted
+  backdrop for something the camera passes. **Only the story's characters are cartoons** (whoever acts, speaks, reacts or drives the plot,
+  people or animals). An animal that is not a character (a knight's horse, an ox at a cart, birds, a crowd's dogs)
+  is a real, intricately modelled 3D animal, rigged and animated (walk, trot, gallop); a mount is a 3D model the
+  character sits `astride()`, never a cartoon.
 
 - **Every model must be good enough to sit beside the characters** (design.json `assets`). Detail is shape AND
   texture: a scanned Poly Haven model of 1,000-20,000 faces carries its grain, chips and carving in 2k colour,
   roughness and normal maps, and reads rich; a model with flat colours or no normal map reads as a toy. So:
   - **Choose well.** Poly Haven first (`search_assets` source polyhaven, asset_type models, look at the previews).
-    Sketchfab only for specific things Poly Haven lacks, and only models with real PBR textures and a face count
-    fit for their size. Never Poly Pizza (stylised low-poly). `generate_3d` only when nothing fits.
+    **Only models that are free to use with NO credit owed (CC0 / public domain)**: our videos carry no credits,
+    so CC-BY ("attribution"), NoDerivs, NonCommercial and paid models are never used, however good. Poly Haven is
+    all CC0; anything else must say CC0 itself. Never Poly Pizza (stylised low-poly). **If no CC0 model fits, we
+    build it ourselves in Blender**, to the same bar: modelled in detail (true forms, not primitives), real
+    textures (Poly Haven CC0 scans or `kit.texture()`), and for anything that moves (an animal, a machine) rigged
+    and animated. Then it goes into the library, so it is made once and reused.
   - **Check every import:** `toon.inspect()` reports each prop's faces for its size, its textures (largest size,
     normal and roughness maps, missing files) and flat colours, and tags it `loranze_quality`. Fix everything it
     reports before moving on.
@@ -258,29 +297,31 @@ Before finishing, look for any material without a texture (`loranze_untextured`)
 - CARTOON SCALE: people and hand props 1.2-1.45x real size against the architecture (a character is door height,
   2.2-2.6 m; a table at the waist). Feet on the ground, a real shadow, people out from walls.
 
-## The characters (2.5D cards, drawn detail)
+## The characters (3D bodies, drawn detail)
 
-- The head IS the character: a huge flat circle, plain white paint (never shaded round or textured) with a soft
+- The head IS the character: a huge white ball that reads as a flat circle, plain white paint (never shaded round or textured) with a soft
   glow of its own, so it reads in any light while still warming by a fire, as tall as the torso, a fine warm-brown ink line a little heavier on the
   shadow side. The face is only clean marks: eyes, BROWS (they carry the emotion), mouth; no nose, no ears.
 - A bean torso in DRAWN clothes: waist seams with stitching and buttons, bibs, pockets, patches, belt loops and a
   buckle, fold creases, stitched cap panels and brim, soft rounded shading (lit top left, darker round the rim). A
   real scanned fabric sits very quietly under the paint. Thin stick limbs, ball hands, nub feet; a fine warm-brown
   line (#33221c), never thick pure black. Silhouettes differ by hair or hat, build, height and strong colours.
-- Anything can be a character (a bead, a bacterium, a can, an animal) and it is still drawn this way: a 2.5D card
+- Anything with a part in the story can be a character (a bead, a bacterium, a can, an animal) and it is then drawn this way: a cartoon body
   with a white face area, ink marks and stick limbs where they help it act.
 
 ## Making a character real in Blender (the template, and how to change it)
 
 A character is its look (the fields in `{{style_dir}}/character.json`) built by the style's template
-`{{style_dir}}/character.py` into flat shapes. To change how a character looks, change its look and rebuild it; only
+`{{style_dir}}/character.py` into flat shapes (the drawing), which `{{style_dir}}/body3d.py` then turns into volumes
+(the head ball, the bean of revolution, every mark laid onto them in its stacking order, finely cut so lines stay
+smooth on the curve). To change how a character looks, change its look and rebuild it; only
 change the template when the style itself needs something new (then every character gets it).
 
-- **Everything is a flat shape in the card's XZ plane** (front is -Y), layered front to back by a small depth step
+- **The drawing: everything is a flat shape in the XZ plane** (front is -Y), before body3d makes it round, layered front to back by a small depth step
   (`STEP`): `_shape(name, points, y, material, parent)` a filled shape with its ink twin behind it, `_stroke(points,
   width)` a brush line, `_dashes(path, dash, gap, width, closed)` stitching, `_mesh(name, parts, …)` several parts in
   one object. Design units (`du`, 1024 from feet to crown) via `B(x, h)`. Parent parts that turn with the head or
-  the clothes' front to `Face`, `HatFront` or `Front`, so the 2.5D turn slides them.
+  the clothes' front to `Face`, `HatFront` or `Front` (body3d lays them on the head or the bean).
 - **Paint on paper, lit by the scene:** materials (`_mat`) are paint on a paper card (`_paper`: diffuse, a little
   light through from behind), so Blender's lights and shadows do the lighting; `shade=` adds the soft rounded
   shading and the light-catching normal (`_rounded_normal`: each part takes the normal of the round form it belongs

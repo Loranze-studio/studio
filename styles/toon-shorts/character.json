@@ -1,6 +1,6 @@
 {
  "template": 5,
- "about": "The Toon Shorts character: a flat 2.5D cartoon card (a big plain white head (never shaded or tinted), swappable face marks that slide when the head turns, one bean body about as wide as the head in drawn clothes (a shirt with shorts or trousers, or one long robe; plain or patterned cloth: pinstripes, lacing, checks; a cross-strap, a sash; seams, stitching, buttons, folds, soft rounded shading, a quiet scanned fabric), thin ink limbs with shoulder, elbow and hip joints, ball hands with prop sockets, long thin legs) in a fine warm-brown line, built from a look by styles/toon-shorts/character.py and acted with styles/toon-shorts/kit.py.",
+ "about": "The Toon Shorts character: drawn as a flat cartoon and built as a 3D body that reads as the drawing (styles/toon-shorts/body3d.py): a big plain white head (never shaded or tinted) with swappable face marks laid on its front, one bean body about as wide as the head in drawn clothes (a shirt with shorts or trousers, or one long robe; plain or patterned cloth: pinstripes, lacing, checks; a cross-strap, a sash; seams, stitching, buttons, folds, soft rounded shading, a quiet scanned fabric), thin ink limbs with shoulder, elbow and hip joints, ball hands with prop sockets, long thin legs, all in a fine warm-brown line, built from a look by styles/toon-shorts/character.py (\"form\": \"card\" keeps the old flat card) and acted with styles/toon-shorts/kit.py.",
  "fields": [
   {
    "path": "build",
@@ -201,6 +201,7 @@
     "glasses",
     "moustache",
     "cap",
+    "helmet",
     "blush",
     "lashes"
    ],
@@ -211,7 +212,7 @@
    "kind": "colour",
    "default": "#c0392b",
    "group": "Extras",
-   "label": "cap, tie & patch"
+   "label": "cap, plume, tie & patch"
   },
   {
    "path": "face",

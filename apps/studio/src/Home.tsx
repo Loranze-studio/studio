@@ -108,7 +108,7 @@ export function Home({ onOpen, theme }: { onOpen: (id: string, overview: boolean
       <div className="min-w-0 pt-6 pb-20 max-[900px]:pt-3 max-[900px]:pb-15">
         <div className="mb-[18px] flex h-10 justify-end"><ThemeToggle mode={theme} labelled /></div>
         <Swap id={page}>
-        {page === "new" ? <NewVideo theme={theme} onMade={(id) => onOpen(id, true)} /> : page === "connections" ? <Connections /> : (
+        {page === "new" ? <NewVideo theme={theme} onMade={(id) => onOpen(id, false)} /> : page === "connections" ? <Connections /> : (
         <section id="projects" className="home-projects">
           <div className="home-head">
             <h2>Your projects</h2>

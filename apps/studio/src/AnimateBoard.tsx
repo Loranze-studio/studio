@@ -106,7 +106,12 @@ export function ShotHead({ id, shot }: { id: string; shot: string | null }) {
   const [busy, setBusy] = useState(false);
   const [sure, setSure] = useState(false);   // "Start over" throws work away: a second click
   const [playing, setPlaying] = useState(false);
-  useEffect(() => onEvent((ev) => { if (ev.type === "frame" && (!("shot" in ev) || ev.shot === shot)) setPlaying(!!ev.playing); }), [shot]);
+  const [acting, setActing] = useState(false);   // Loranze AI is working on this shot now
+  useEffect(() => { setActing(false); }, [shot]);
+  useEffect(() => onEvent((ev) => {
+    if (ev.type === "frame" && (!("shot" in ev) || ev.shot === shot)) setPlaying(!!ev.playing);
+    if (ev.type === "ai" && ev.project === id && ev.shot === shot) setActing(ev.phase !== "done" && ev.phase !== "error");
+  }), [id, shot]);
   const s = state?.shots.find((x) => x.id === shot);
   if (!state) return null;
   if (!s) return <p className="muted small">Pick a shot on the left. Loranze puts it together from its card, then Loranze AI acts it out here in Blender.</p>;
@@ -144,8 +149,8 @@ export function ShotHead({ id, shot }: { id: string; shot: string | null }) {
         <p>{s.animated ? "Loranze AI acted this shot. Ask for changes below, or act it out again from the card." : "Loranze AI acts it out here in Blender: where everyone stands, the camera move, faces and gestures timed to the words. It takes a few minutes."}</p>
         <textarea rows={2} placeholder="Anything to add? (optional) e.g. “Alfie trips on the way”" value={ask} onChange={(e) => setAsk(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
         <div className="row-end">
-          {s.made && <button className="btn ghost" onClick={remake} title="Put the shot together again from its card (what was done in it is lost)">{sure ? "Sure? Click again" : "Start over"}</button>}
-          <button className="btn" disabled={busy} onClick={act}>{busy ? "Starting…" : s.animated ? "✦ Act it out again" : "✦ Act it out with Loranze AI"}</button>
+          {s.made && <button className="btn ghost" disabled={acting || busy} onClick={remake} title="Put the shot together again from its card (what was done in it is lost)">{sure ? "Sure? Click again" : "Start over"}</button>}
+          <button className="btn" disabled={busy || acting} onClick={act}>{busy ? "Starting…" : acting ? "Loranze AI is on it…" : s.animated ? "✦ Act it out again" : "✦ Act it out with Loranze AI"}</button>
         </div>
       </div>
     </div>

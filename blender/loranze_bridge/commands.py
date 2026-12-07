@@ -699,14 +699,24 @@ def sound(lines=(), music=None):
     music ({"file", "offset"}: where the shot starts in the video, "volume"), as sound strips. Playback follows the
     sound (audio sync), so playing the shot in the window sounds as it will in the render."""
     sc = bpy.context.scene
-    sc.sync_mode = "AUDIO_SYNC"
+    if sc.sync_mode != "AUDIO_SYNC":
+        sc.sync_mode = "AUDIO_SYNC"
     ed = sc.sequence_editor or sc.sequence_editor_create()
     strips = ed.strips if hasattr(ed, "strips") else ed.sequences
+    fps = sc.render.fps / (sc.render.fps_base or 1)
+    rel = lambda f: bpy.path.relpath(f) if bpy.data.filepath else f
+    # what the strips should be; when they already are, touch nothing (pressing play shouldn't change the scene)
+    want = {f"line {k + 1}": (bpy.path.abspath(rel(l["file"])), sc.frame_start + round(float(l["start"]) * fps), 1.0)
+            for k, l in enumerate(lines or []) if os.path.exists(l["file"])}
+    if music and os.path.exists(music["file"]):
+        want["music"] = (bpy.path.abspath(rel(music["file"])), sc.frame_start - round(float(music.get("offset", 0)) * fps), round(float(music.get("volume", 0.35)), 3))
+    have = {s.name: (bpy.path.abspath(s.sound.filepath) if s.sound else "", s.frame_start, round(s.volume, 3))
+            for s in strips if s.type == "SOUND" and (s.name.startswith("line ") or s.name.startswith("music"))}
+    if have == want:
+        return {"lines": sum(1 for k in want if k.startswith("line ")), "music": "music" in want, "unchanged": True}
     for s in list(strips):
         if s.type == "SOUND" and (s.name.startswith("line ") or s.name.startswith("music")):
             strips.remove(s)
-    fps = sc.render.fps / (sc.render.fps_base or 1)
-    rel = lambda f: bpy.path.relpath(f) if bpy.data.filepath else f
     n = 0
     for k, l in enumerate(lines or []):
         if os.path.exists(l["file"]):

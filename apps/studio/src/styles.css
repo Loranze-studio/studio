@@ -109,7 +109,7 @@
 .ai-turn { display: grid; gap: 4px; }
 .ai-ask { margin: 0; font-size: 13px; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
 .ai-steps { margin: 0; padding-left: 16px; font-size: 12px; color: var(--muted); }
-.ai-reply { margin: 0; font-size: 13px; color: var(--ink-soft); }
+.ai-reply { margin: 0; font-size: 13px; color: var(--ink-soft); white-space: pre-line; }
 .ai-form { display: grid; gap: 6px; }
 .ai-form textarea { font: inherit; font-size: 13px; color: var(--ink); background: var(--ground); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; resize: vertical; }
 .ai-form textarea:focus { outline: 2px solid var(--accent); }
@@ -507,7 +507,7 @@ button.ov-stat { transition: border-color .15s var(--ease); } button.ov-stat:hov
 .sp-col.right > * { flex: 1; min-height: 0; }
 
 /* in a browser: the bar above the editor's parts */
-.whole-app { height: 100%; display: flex; flex-direction: column; } .whole-app > .frame { height: auto; flex: none; } .whole-app > .whole { flex: 1; min-height: 0; }
+.whole-app { height: 100%; display: flex; flex-direction: column; } .whole-app > .frame.strip .pagebar { height: 48px; }   /* in a browser the strip is a bar, not the whole Blender top area */ .whole-app > .frame { height: auto; flex: none; } .whole-app > .whole { flex: 1; min-height: 0; }
 .wizard-steps button.linkish { text-align: left; }
 
 .theme-icon { display: inline-grid; place-items: center; }
@@ -539,3 +539,19 @@ button.ov-stat { transition: border-color .15s var(--ease); } button.ov-stat:hov
 .ov-node.locked .ov-node-name { color: var(--muted); }
 .ov-node.locked .ov-node-sub { color: color-mix(in srgb, var(--muted) 75%, transparent); }
 .ov-node.locked button:hover .ov-node-dot { transform: none; }
+
+/* the Voice step: the recording runs past the video's length */
+.voice-long { display: flex; align-items: center; gap: 12px; margin: 4px 0 12px; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, #f59e0b 14%, var(--panel)); border: 1px solid color-mix(in srgb, #f59e0b 45%, var(--line)); font-size: 13px; color: var(--ink); }
+.voice-long > span { flex: 1; }
+
+/* in a browser: the middle shows the latest render (Blender's own window has the live view) */
+.centre .viewer.browser-viewer { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 0; padding: 14px; }
+.browser-viewer > img { flex: 1; min-height: 0; max-width: 100%; object-fit: contain; border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.12); }
+.browser-viewer-bar { display: flex; align-items: center; gap: 12px; }
+.browser-working { position: absolute; top: 22px; left: 50%; transform: translateX(-50%); margin: 0; display: flex; align-items: center; gap: 8px; max-width: 80%;
+  padding: 6px 14px; border-radius: 999px; background: var(--panel); box-shadow: 0 4px 16px rgba(0,0,0,.14); font-size: 12.5px; color: var(--ink); }
+.browser-working .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: bw-pulse 1.2s ease-in-out infinite; }
+@keyframes bw-pulse { 50% { opacity: .3; } }
+
+/* in a browser the middle shows the render, so the right panel needn't repeat it */
+.whole-app .rendered-frame { display: none; }

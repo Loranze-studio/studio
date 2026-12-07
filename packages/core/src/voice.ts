@@ -29,6 +29,44 @@ const keyOf = (text: string, voice: string) => createHash("sha256").update(`${vo
 
 const recording = new Map<string, { done: number; total: number; stopped: boolean }>();
 
+/** What a character's description says about their voice: man or woman, young or old (null when it doesn't say). */
+export function voiceHints(about: string): { gender: "male" | "female" | null; age: "young" | "old" | null } {
+  const s = ` ${about.toLowerCase()} `;
+  const count = (re: RegExp) => (s.match(re) ?? []).length;
+  const m = count(/\b(he|his|him|man|men|boy|male|father|dad|grandfather|grandpa|king|sir|lord|monk|uncle|brother|son|gentleman|husband|beard(ed)?|moustache)\b/g);
+  const f = count(/\b(she|her|hers|woman|women|girl|female|mother|mum|mom|grandmother|grandma|queen|lady|aunt|sister|daughter|wife|nun)\b/g);
+  const old = /\b(old|elderly|aged|grey-haired|gray-haired|white-haired|grandfather|grandmother|grandpa|grandma|(fift|sixt|sevent|eight|ninet)ies)\b/.test(s);
+  const young = /\b(young|teen|teenage|child|kid|little|boy|girl|twenties|student)\b/.test(s);
+  return { gender: m > f ? "male" : f > m ? "female" : null, age: old ? "old" : young ? "young" : null };
+}
+
+/**
+ * Speakers without a voice get one: each a different voice, a man's or a woman's and young or old as their
+ * description says (the narrator: the account's narrator voice). Kept, so it doesn't change until the user changes it.
+ */
+async function castVoices(p: string, t: Timing, who: string[], castList: { id: string; name: string; about?: string }[], fallback: string | null) {
+  let all: Awaited<ReturnType<typeof listVoices>>;
+  try { all = await listVoices(); } catch { return; }
+  if (!all.length) return;
+  const used = new Set(Object.values(t.cast).filter(Boolean));
+  for (const w of who) {
+    if (t.cast[w]) continue;
+    if (w === "narrator" && fallback && !used.has(fallback)) { t.cast[w] = fallback; used.add(fallback); continue; }
+    const c = castList.find((k) => k.id === w || k.name.toLowerCase() === w.toLowerCase() || k.name.toLowerCase().replace(/^the\s+/, "") === w.toLowerCase());
+    const h = voiceHints(`${c?.name ?? ""} ${c?.about ?? ""}`);
+    const score = (v: { about: string }) => {
+      const a = ` ${v.about.toLowerCase()} `;
+      return (h.gender ? (a.includes(` ${h.gender} `) ? 4 : -4) : 0)
+        + (h.age === "old" ? (a.includes(" old ") ? 2 : a.includes(" middle aged ") ? 1 : 0) : h.age === "young" ? (a.includes(" young ") ? 2 : 0) : (a.includes(" middle aged ") ? 1 : 0));
+    };
+    const pick = all.filter((v) => !used.has(v.id)).sort((x, y) => score(y) - score(x))[0];
+    if (!pick) break;
+    t.cast[w] = pick.id;
+    used.add(pick.id);
+  }
+  writeTiming(p, t);
+}
+
 /** The Voice step's state: the speakers, every line and whether its recording is current, what's left to record. */
 export async function readVoice(p: string): Promise<VoiceState> {
   const { storyboard } = readStory(p);
@@ -37,6 +75,7 @@ export async function readVoice(p: string): Promise<VoiceState> {
   let fallback: string | null = null;
   if (configured) fallback = await defaultVoice().catch(() => null);
   const who = [...new Set(storyboard.lines.map((l) => l.who))];
+  if (configured && who.some((w) => !t.cast[w])) await castVoices(p, t, who, storyboard.cast, fallback);
   const cast: Record<string, string | null> = Object.fromEntries(who.map((w) => [w, t.cast[w] ?? t.cast.narrator ?? fallback]));
   const lines = storyboard.lines.map((l): VoiceLine => {
     const rec = t.lines[l.id];

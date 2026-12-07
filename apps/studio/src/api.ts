@@ -85,6 +85,7 @@ export const api = {
   openAnimateShot: (p: string, s: string) => call<View>("POST", `/api/projects/${p}/animate/${s}/open`),
   animateShot: (p: string, s: string, ask?: string) => call<{ turn: string }>("POST", `/api/projects/${p}/animate/${s}/ai`, { ask }),
   selectSet: (p: string, x: string) => call<SetsState>("POST", `/api/projects/${p}/sets/${x}/select`),
+  buildAllSets: (p: string) => call<{ queued: string[] }>("POST", `/api/projects/${p}/sets/build-all`, {}),
   buildSet: (p: string, x: string, ask?: string) => call<{ turn: string }>("POST", `/api/projects/${p}/sets/${x}/build`, { ask }),
   keepSet: (p: string, x: string) => call<SetsState>("POST", `/api/projects/${p}/sets/${x}/keep`),
   useSet: (p: string, x: string, id: string) => call<SetsState>("POST", `/api/projects/${p}/sets/${x}/use`, { id }),

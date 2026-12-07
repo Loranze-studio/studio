@@ -1,9 +1,11 @@
 # Toon Shorts: characters
 
 **Who a character is and how it is drawn are two different things.** The story says who it is (a smug nanoplastic
-bead, a nervous kid, a rival owner) and what it does. The design is how this style draws it: always a flat 2.5D
-cartoon card (a plain white face of simple marks, a bean body in drawn, detailed clothes, a fine warm-brown ink line)
-that stands in a real 3D world, turned to the camera, casting a real shadow. Design for the acting the story needs,
+bead, a nervous kid, a rival owner) and what it does. The design is how this style draws it: the flat cartoon (a
+plain white face of simple marks, a bean body in drawn, detailed clothes, a fine warm-brown ink line) built as a real
+3D body that still reads as the drawing: a white ball head with the face laid on its front, a round bean with every
+drawn seam and stitch laid onto it, ball hands, rounded shoes, an ink line round it from any side. It stands and
+turns in the real 3D world, casting a real shadow; its head is cheated towards the lens, so the face always reads. Design for the acting the story needs,
 not just a costume. Props and the world are never drawn: they are real 3D objects.
 
 - **The template:** a huge white circle head (about a third of the height, plain white: never shaded round or
@@ -36,6 +38,10 @@ not just a costume. Props and the world are never drawn: they are real 3D object
   `hair.style: "long"` (a centre parting, locks framing the face onto the shoulders, the length falling behind to
   mid-back and over the back when they turn away), `extras: ["lashes"]`. Mix freely: long hair with a robe, a bun
   with a dress.
+- **Knights and soldiers in armour:** `extras: ["helmet"]` draws an open steel helmet above the brows (a gold rim, a ridge and
+  rivets that turn with the head) with a plume in `extra_colour` that always trails behind the face, whichever way they
+  look. Pair it with a robe in the house colours (a surcoat) and a metal ornament on the chest (a cross, a star).
+  The plume and the cap's brim are mirrored by the view rig: anything a hat sticks out to one side must follow the face.
 - **Period and costume:** for history (samurai camps, castles, old armies, villages) dress them the period's way:
   `outfit: "robe"` (one long tunic, legs straight out under it, a crossed collar), a woven `shirt.pattern`
   (`pinstripe` for plain working robes, `lacing` for armour: rows of coloured bands studded with knots, `checks`),
@@ -50,6 +56,16 @@ not just a costume. Props and the world are never drawn: they are real 3D object
   will giggle, wink, laugh, sweat and blush, so keep the head clear (hair and hats above the brows).
 - **A resting pose that reads:** hands on hips, a wave, a point. Avoid a pose that hides the hands in front of the
   body (crossed arms read as two balls on the belly).
+- **Who is drawn as a cartoon, and who is real 3D:** only the characters who play a part in the story (who act,
+  speak, react or drive the plot) get this cartoon design, people or animals (a talking dog, a lion with a part to
+  play). Everything else is real, intricately modelled 3D: props, sets, vehicles and any animal that is not a
+  character (a knight's horse, a cart's ox, birds, a crowd's dogs). A mount is a 3D model the character sits
+  `astride()` (rigged, animated, textured). Never make a 3D thing cartoonish to make it easier.
+- **Design it as a drawing, it is built as a body:** the look is drawn flat (front view) and `build()` turns it into
+  volumes (`body3d.py`): the bean's silhouette from the front is exactly the drawn one, so design the front view.
+  What sticks out to one side in the drawing (a plume, a ponytail) trails behind the head on the body. The back of
+  the body shows the cloth's colour; the back of the head shows hair (or plain white when bald). `"form": "card"` in
+  a look builds the old flat card instead (only when asked for).
 - **Not a person?** The template only draws people for now. Get as close as it allows (a round build, a colour that
   says what it is, a cap or hair shape as a hint) and say in one short line what kind of character it really is
   (a bead, a microbe, an animal) so Loranze can build it properly later.

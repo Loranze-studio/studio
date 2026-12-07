@@ -3,9 +3,9 @@
 // The local Loranze service: a small HTTP API on 127.0.0.1 for the studio UI, plus the studio's own files and each
 // project's previews. A token made at start is required on every request (the desktop app sends it as a header; in
 // a browser, open the printed link once and it is kept as a cookie), so other web pages can't use it.
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readdirSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
@@ -18,7 +18,7 @@ import { sayLine, stopSay } from "./rough.ts";
 import { chooseHook, draftStory, hookVersions, kickoffStory, readStory, readStoryChat, useTopic, setStage, stageStatus, storyAiStart, storyAiStop, storyUndo, writeStory } from "./story.ts";
 import { acceptNewer, answerPending, castAiStart, castAiStop, changeLook, libraryThumb, readCast, selectCharacter, showSelected, thumbFile, useFromLibrary } from "./characters.ts";
 import { animateAll, animateShot, makeShot, makeShots, openShot, readAnimate, shotSound, stopAnimateAll } from "./animate.ts";
-import { buildSet, keepSetHere, librarySetThumb, readSets, selectSet, setThumb, showSelectedSet, useSet } from "./sets.ts";
+import { buildAllSets, buildSet, keepSetHere, librarySetThumb, readSets, selectSet, setThumb, showSelectedSet, useSet } from "./sets.ts";
 import { readRender, renderAll, stopRender } from "./render.ts";
 import { lineFile, readVoice, recordVoice, setVoice, stopRecording, voices } from "./voice.ts";
 import { dashboard, readActivity, readProduction, recoverProduction } from "./production.ts";
@@ -27,6 +27,28 @@ import { keepCoreLog, revealLog, tailLog } from "./logs.ts";
 import { lastView, setTheme, showOverview, slotDir, theme, aiStart, aiStop, cameraToView, closeAll, currentView, edit, follow, followAll, goToFrame, manifest, openView, placeWindow, play, preview, setSound, select, setObject, startHub, status, undo, windowUi } from "./shots.ts";
 
 const STUDIO = process.env.LORANZE_STUDIO_DIR || path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../apps/studio/dist");
+freshStudio();
+/** The studio is served from its build (dist/). A build older than the studio's source would show a stale UI that no
+ * longer matches the service (it crashed on the Characters stage once), so rebuild it before serving when the source
+ * is newer. Only for the repo's own studio (not a LORANZE_STUDIO_DIR), and only when its build tool is installed. */
+function freshStudio() {
+  if (process.env.LORANZE_STUDIO_DIR) return;
+  const app = path.dirname(STUDIO), src = path.join(app, "src"), vite = path.join(app, "node_modules", ".bin", "vite");
+  if (!existsSync(src) || !existsSync(vite)) return;
+  const newest = (dir: string): number => readdirSync(dir, { withFileTypes: true }).reduce((m, e) => {
+    const f = path.join(dir, e.name);
+    return Math.max(m, e.isDirectory() ? newest(f) : statSync(f).mtimeMs);
+  }, 0);
+  const built = existsSync(path.join(STUDIO, "index.html")) ? statSync(path.join(STUDIO, "index.html")).mtimeMs : 0;
+  const changed = Math.max(newest(src), ...["index.html", "vite.config.ts", "package.json"].map((f) => existsSync(path.join(app, f)) ? statSync(path.join(app, f)).mtimeMs : 0));
+  if (built >= changed) return;
+  try {
+    console.log("Loranze: the studio's source is newer than its build, rebuilding it…");
+    execFileSync(vite, ["build", "--logLevel", "error"], { cwd: app, stdio: "inherit", timeout: 120_000 });
+  } catch (e) {
+    console.error(`Loranze: couldn't rebuild the studio (${(e as Error).message}); serving the old build.`);
+  }
+}
 const TOKEN = process.env.LORANZE_TOKEN || randomBytes(24).toString("hex");
 keepCoreLog();   // what Loranze prints is kept in ~/Loranze/logs/core.log too (Mission Control › Connections › Logs)
 const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".json": "application/json", ".mp4": "video/mp4", ".woff2": "font/woff2", ".jpg": "image/jpeg", ".mp3": "audio/mpeg" };
@@ -173,6 +195,7 @@ const routes: Route[] = [
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/animate\/([a-z0-9-]+)\/ai$/, ([p, s], b) => animateShot(p, s, { ask: String(b.ask ?? "").slice(0, 4000) })],
   ["GET", /^\/api\/projects\/([a-z0-9-]+)\/sets$/, ([p]) => readSets(p)],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/sets\/([a-z0-9-]+)\/select$/, ([p, x]) => selectSet(p, x)],
+  ["POST", /^\/api\/projects\/([a-z0-9-]+)\/sets\/build-all$/, ([p]) => buildAllSets(p)],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/sets\/([a-z0-9-]+)\/build$/, ([p, x], b) => buildSet(p, x, { ask: String(b.ask ?? "").slice(0, 4000) })],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/sets\/([a-z0-9-]+)\/keep$/, ([p, x]) => keepSetHere(p, x)],
   ["POST", /^\/api\/projects\/([a-z0-9-]+)\/sets\/([a-z0-9-]+)\/use$/, ([p, x], b) => useSet(p, x, b.id)],

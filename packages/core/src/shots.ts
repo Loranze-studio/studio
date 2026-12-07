@@ -518,7 +518,8 @@ function family(manifest: Manifest, id: string) {
 const READ_ONLY = new Set(["get_scene_info", "look", "search_assets", "get_addon_status", "record_trajectory_feedback"]);
 
 /** Start a turn. `scope`: the clicked object's id (only it and its parts may change), or null for the whole shot. */
-export async function aiStart(project: string, shot: string, { message, scope = null }: { message: string; scope?: string | null }): Promise<{ turn: string }> {
+/** `label`: what the studio shows as the request (a button's words), when Loranze wrote the brief the AI gets. */
+export async function aiStart(project: string, shot: string, { message, scope = null, label }: { message: string; scope?: string | null; label?: string }): Promise<{ turn: string }> {
   const key = keyOf(project, shot);
   if (ai.running.has(key)) throw new Error("Loranze AI is already working on this shot.");
   const turn = randomBytes(8).toString("hex");
@@ -548,7 +549,7 @@ export async function aiStart(project: string, shot: string, { message, scope = 
   const prompt = (scope
     ? `The user selected "${name(scope)}" at frame ${prep.before.scene.frame}. Change ONLY it (and its parts: ${[...allowed!].map((i) => `"${name(i)}"`).join(", ")}).${seeing}\n\nTheir request: ${message}`
     : `Frame ${prep.before.scene.frame}. The request is about the whole shot.${seeing}\n\nTheir request: ${message}`) + where;
-  tell(key, { type: "ai", phase: "start", turn, scope, message });
+  tell(key, { type: "ai", phase: "start", turn, scope, message: label ?? message });
   let style = null, videoType = null;
   try { ({ style, videoType = null } = readProject(project)); } catch { /* no style */ }
   t.run = runTurn({

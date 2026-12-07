@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { runTurn, type Turn, type TurnEvent } from "@loranze/agent";
-import { STAGES, projectPath, readJson, readProject, slug, writeJson, writeStage, writeTitle } from "./projects.ts";
+import { STAGES, aiTitle, projectPath, readJson, readProject, slug, writeJson, writeStage, writeTitle } from "./projects.ts";
 import { readItem } from "./library.ts";
 import { broadcast, currentView, showFrame } from "./shots.ts";
 import type { Brief, Entry, Line, Scene, SketchShape, Stage, StageState, Story, StoryChatTurn, StoryShot, StoryStep, Storyboard, TopicCard } from "./types.ts";
@@ -109,6 +109,8 @@ function writeReadable(p: string, brief: Brief, sb: Storyboard) {
 export function writeStory(p: string, update: unknown, { by = "user" }: { by?: string } = {}): Story {
   const now = readStory(p);
   const clean = cleanStory(update, { cast: now.storyboard.cast });
+  // the AI names the video (a short title for the board), unless the user has chosen its title
+  if (by === "ai" && update && typeof update === "object" && typeof (update as Raw).title === "string") aiTitle(p, (update as Raw).title);
   const brief: Brief = { ...now.brief, ...clean.brief };
   if (clean.hooks) {
     // hooks with their own version of the story stay (they're storyboards of their own); new ones are added
@@ -162,7 +164,7 @@ export function chooseTopic(p: string, topicId: string): Story {
   const { brief } = readStory(p);
   const t = brief.topics.find((x) => x.id === topicId);
   if (!t) throw new Error("That topic isn't on the board any more.");
-  writeTitle(p, t.title);
+  writeTitle(p, t.title, { byUser: false });
   return writeStory(p, {
     brief: { topic: t.title, catch: brief.catch || t.angle, audience: brief.audience || t.audience },
     step: "story",

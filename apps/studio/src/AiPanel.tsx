@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api.ts";
 import { onEvent } from "./events.ts";
+import { Said } from "./StoryChat.tsx";
 import type { AiOutcome, StudioEvent } from "@loranze/core/types";
 
 /** A turn's end, as the panel keeps it: done or failed, with what changed (if it got that far). */
@@ -59,7 +60,7 @@ export function AiPanel({ project, shot, selected, selectedName, onDone, onUndo 
     <div className="ai-turn">
       <p className="ai-ask">{t.message}{t.scope ? <span className="chip">only {t.scope === selected ? selectedName : t.scope}</span> : <span className="chip">whole shot</span>}</p>
       {t.steps.length > 0 && <ul className="ai-steps">{t.steps.map((s, i) => <li key={i}>{s}</li>)}</ul>}
-      {t.reply && <p className="ai-reply">{t.reply}</p>}
+      {t.reply && <p className="ai-reply"><Said text={t.reply} /></p>}
       {t.error && <p className="danger small">{t.error}</p>}
       {t.outcome?.reverted && <p className="danger small">It changed something outside what you selected, so the whole change was undone.</p>}
       {last && t.outcome && !t.error && !t.outcome.reverted && (t.outcome.changed?.length ? (

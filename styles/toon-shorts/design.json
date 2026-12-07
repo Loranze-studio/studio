@@ -39,7 +39,7 @@
     "punch_in_scale": 1.1,
     "snap_zooms_per_min": 4.7,
     "tag": "measured",
-    "rule": "Few real cuts. One continuous camera flies from place to place inside a shot; a new PICTURE every 1-2 s comes from the camera moving (push into a face, crane up to a landmark, swoop down to the next character), not from cutting. Join places with an 11-frame dissolve over the move."
+    "rule": "Few real cuts. One continuous camera whip-pans between events that all happen at once in one set; a new picture every 1-2.5 s comes from the whips and the drifting holds, not from cutting. Rare place or time changes join with an 11-frame dissolve over the move."
   },
   "camera": {
     "moving_share": 0.79,
@@ -59,7 +59,7 @@
       "pull_out": 0.08,
       "snap_zoom": 0.04
     },
-    "pattern": "each place opens WIDE with its character tiny (3-10% of the frame height), then the camera flies in over 2-4 s (push + orbit + crane together) to a medium and a close-up (face 40-100% of the width), drifts and orbits back and forth while they act, then dissolves to the next place",
+    "pattern": "open on the whole place, then whip from event to event (the smith, the rider on the road, the smith again, the rider arriving), each hold drifting in a little and following its subject; land on whoever acts just before they act",
     "kinds": [
       "orbit one way then back (back and forth)",
       "push in with a crane",
@@ -78,7 +78,7 @@
     "lens": "wide (12-18 mm) for flights and places, 24-35 mm for close-ups",
     "close_up": "a face fills about half the frame width, eyeline 40-45% from the top",
     "tag": "measured (optical flow, 0.1 s steps) + seen",
-    "rule": "The camera is never parked: a new move about every 0.8 s, combined (orbit + push + crane), swinging back and forth about 3 times in 10 s. Still only 21% of the time, and then it drifts.",
+    "rule": "One world, many events at once: the camera holds on one event, then whip-pans to the next (see whip_pans). Inside a hold it is never parked: it drifts and orbits (orbit + push + crane), a new move about every 0.8 s.",
     "moves": {
       "duration_s": {
         "median": 1.5,
@@ -99,7 +99,24 @@
       "rule": "70% of seconds show a NEW picture compared with one second before (a new place, a new subject, or the same subject at a very different size or angle); nothing holds still longer than 3 s"
     },
     "follow": "when something moves (a car, a cart, a falling hammer, a balloon), the camera rides with it or chases it: alongside the car, inside the cart (POV), round the loop with the cart",
-    "sizes_seen": "extreme close-ups with a prop pushed right at the lens (a wallet, a mallet) next to wide aerial views where the character is a speck; drone shots over the whole park; POV from a coaster cart; low angles under a loop; night wides lit by fairy lights"
+    "sizes_seen": "extreme close-ups with a prop pushed right at the lens (a wallet, a mallet) next to wide aerial views where the character is a speck; drone shots over the whole park; POV from a coaster cart; low angles under a loop; night wides lit by fairy lights",
+    "whip_pans": {
+      "rule": "ONE world where the story's 3-4 events happen at the same time; the camera holds on one for 1-2.5 s and whip-pans (60-180 deg in 0.25-0.35 s, motion-blurred, landing a little past and settling) to the next, and back. Pans take priority over cuts; cuts are rare (2-3 a short at most).",
+      "hold_s": [
+        1.0,
+        2.5
+      ],
+      "whip_s": [
+        0.25,
+        0.35
+      ],
+      "whip_turn_deg": [
+        60,
+        180
+      ],
+      "tool": "tour(beats)",
+      "tag": "seen (the reference videos) + the user's direction, 2026-12-06; optical flow can't follow a smeared whip, so the measured speeds below describe the holds"
+    }
   },
   "staging": {
     "one_place_per_beat": true,
@@ -193,7 +210,8 @@
     "rule": "A light music bed all the way under the voice, and a pop or hit on most actions (a prop appears, a face changes, a landing)."
   },
   "characters": {
-    "kind": "flat 2.5D cartoon cards with textured paint standing in the 3D world, turned to the camera",
+    "kind": "3D bodies that read as the flat cartoon: the drawn design (white ball head with simple face marks, a bean body in drawn, detailed clothes, ink line) built as real volumes standing in the 3D world, turning for real, with the head cheated towards the lens like an animator does",
+    "who_is_2d": "ONLY the characters who play a part in the story are drawn in this cartoon design (whoever acts, speaks, reacts or drives the plot, a person or an animal). Everything else is real, intricately modelled 3D, held to the assets rules: props, sets, vehicles, and any animal that is not a character (a knight's horse, a cart's ox, birds, a crowd's dogs). A mount is a 3D model the character rides, rigged and animated, with real textures.",
     "height_m": 2.4,
     "proportions": {
       "head_of_height": 0.36,
@@ -202,7 +220,7 @@
       "tag": "seen"
     },
     "head": "a big plain white circle, never shaded or tinted, with a heavy ink line (about 5% of its width)",
-    "face": "tall black oval eyes close together just under the middle, thick arched brows high above, a wide mouth low down; features slide sideways as the head turns (the 2.5D turn)",
+    "face": "tall black oval eyes close together just under the middle, thick arched brows high above, a wide mouth low down, laid onto the front of the head ball; the head turns with the body and is cheated towards the camera, so the face reads from the side too",
     "body": "one rounded bean, about as wide as the head, in shaded cloth with stitched edges, buttons, overall bibs, pockets and patches",
     "limbs": "thin ink lines, small round ink hands, long thin legs, small black shoes. Arms ALWAYS hang from the shoulders, on the body's outline about a quarter of the way down the torso, never from the neck or under the chin, whatever the pose (hands joined, folded, praying, waving).",
     "ink": "#33221c",
@@ -215,7 +233,9 @@
     "drawing_from_any_angle": "The characters read as flat 2D drawings from every camera angle: high, low, overhead, orbiting, at the edge of a wide lens. They tilt to face the picture plane, pivoting on their feet; they never squash, skew or swivel. Seen in the reference: Tess from above on the tower, the captain lying asleep, crowds from a moving camera (seen).",
     "lighting": "Lit by the scene like everything else: painted paper in Blender's light, darker in shadow, warm by a fire, cool in moonlight, casting real shadows. Only the face is held: white paint with a soft glow of its own, so it always reads. A too-dark character gets a light, not a hand-set exposure.",
     "turnaround": "Every character faces a direction in the world (face_to). From the camera they are drawn front, three-quarter, profile (one eye, the far eye folded away, the body bulging forward, the far arm behind) or back (back of the hair, no face, front details hidden). The face always slides TOWARD the way they face on screen: walking right, the face looks right (a face looking against the walk reads as a moonwalk).",
-    "cloth_and_light": "Cloth surfaces and decoration are designed per character from who they are, never preset: gloss and sheen say what the cloth is, ornaments are composed from simple marks (borders, scattered motifs, emblems) in colours and materials the character would own; metal glints, so it is used where it means something. Every part catches light as the round form it belongs to (flat in the middle, sideways at the outline): a coloured lamp to one side tints that side, a rim light outlines them."
+    "cloth_and_light": "Cloth surfaces and decoration are designed per character from who they are, never preset: gloss and sheen say what the cloth is, ornaments are composed from simple marks (borders, scattered motifs, emblems) in colours and materials the character would own; metal glints, so it is used where it means something. Every part catches light as the round form it belongs to (flat in the middle, sideways at the outline): a coloured lamp to one side tints that side, a rim light outlines them.",
+    "space": "characters are solid: nobody walks or stands through another character, a mount, a vehicle or a prop. walk() waits until its path is clear of anything that moves (and returns when it really arrives: key what follows from that); route walks round heads, tails and furniture with a waypoint; stand beside a horse, not in it; step clear before a mount moves off; run overlaps() before rendering and fix every one it reports",
+    "gestures": "on a body, a raised arm comes forwards (a wave, a point, a cheer read from the front and the side); a tool is used at the side of the body, in the plane of the working arm's shoulder, never from the middle of the belly"
   },
   "world": {
     "kind": "a detailed, real-feeling 3D world built to cartoon scale",
@@ -387,7 +407,7 @@
   },
   "assets": {
     "about": "What makes a 3D model good enough for this style, and how kit.inspect() judges it. A model's detail is its shape AND its textures: Poly Haven's photo-scanned models are 600-40,000 faces but carry their fine detail in 2k-4k colour, roughness and normal maps, so a 630-face bench reads rich. A model with no image textures, or flat colours, reads as a toy. Judge each prop at the size it will be on screen.",
-    "sources": "Prefer Poly Haven (CC0, photo-scanned, full PBR textures). Sketchfab for specific things Poly Haven lacks: pick models with real textures (PBR, not vertex colours) and enough faces for their size (check the face count in the results and look at the previews). Never Poly Pizza in this style: its models are stylised low-poly, the opposite of the world's realism. Generated models (generate_3d) only when nothing fits, then inspect them like any other.",
+    "sources": "Only models that are free to use with NO credit owed: CC0 / public domain. Our videos carry no credits, so CC-BY (attribution), NoDerivs, NonCommercial and paid models are never used. Poly Haven first (all CC0, photo-scanned, full PBR textures); any other source only for a model that is itself CC0. Never Poly Pizza (stylised low-poly, the opposite of the world's realism). If no CC0 model fits, build it ourselves in Blender to the same bar (detailed forms, real textures, rigged and animated if it moves) and keep it in the library for reuse.",
     "detail_per_m2": {
       "without_normal_map": 800,
       "with_normal_map": 150

@@ -116,8 +116,9 @@ export function cleanOptions(o: unknown): VideoOptions | undefined {
 
 export function createProject({ title, style = DEFAULT_STYLE, frame = "9:16", fps = 24, options, videoType }: { title?: string; style?: string; frame?: string; fps?: number; options?: unknown; videoType?: unknown }) {
   const opts = cleanOptions(options);
-  // no title: the first line of the idea (the story's wizard renames it after its topic)
-  title = String(title ?? "").trim() || opts?.idea.split("\n")[0]!.trim().slice(0, 80) || "Untitled video";
+  // no title: the idea's first sentence, never cut mid-word (the story AI names the video once it has written it)
+  const auto = !String(title ?? "").trim();
+  title = String(title ?? "").trim() || (opts?.idea ? titleFrom(opts.idea) : "") || "Untitled video";
   if (!/^[a-z0-9-]+$/.test(style)) style = DEFAULT_STYLE;
   if (!FRAMES.includes(frame)) frame = "9:16";
   // a new video always has a type: the one asked for, else the first (Explainer)
@@ -126,7 +127,7 @@ export function createProject({ title, style = DEFAULT_STYLE, frame = "9:16", fp
   while (existsSync(projectPath(id))) id = `${slug(title)}-${randomBytes(2).toString("hex")}`;
   const dir = projectPath(id);
   for (const sub of ["story", "cast", "sets", "shots", "audio", "memory", "agent", "renders"]) mkdirSync(path.join(dir, sub), { recursive: true });
-  const meta: ProjectMeta = { format: FORMAT, id: `p_${randomBytes(6).toString("hex")}`, title, style, frame, fps, stage: "story", uses: [], created: new Date().toISOString(), ...(opts ? { options: opts } : {}), ...(type ? { videoType: type.id } : {}) };
+  const meta: ProjectMeta = { format: FORMAT, id: `p_${randomBytes(6).toString("hex")}`, title, style, frame, fps, stage: "story", uses: [], created: new Date().toISOString(), ...(opts ? { options: opts } : {}), ...(type ? { videoType: type.id } : {}), ...(auto ? { titleAuto: true } : {}) };
   writeJson(path.join(dir, "loranze.json"), meta);
   writeJson(path.join(dir, "story", "storyboard.json"), { scenes: [], lines: [] });
   return { ...meta, uid: meta.id, id };
@@ -170,13 +171,33 @@ export function writeStage(id: string, stage: unknown): Stage {
   return stage;
 }
 
+/** A title from an idea: its first sentence, at most 70 characters, cut at a word (with "…") when longer. */
+export function titleFrom(idea: string): string {
+  const line = idea.split("\n").map((l) => l.trim()).find(Boolean) ?? "";
+  const first = (line.match(/^.+?[.!?](?=\s|$)/)?.[0] ?? line).trim();
+  if (first.length <= 70) return first.replace(/[.]$/, "");
+  const cut = first.slice(0, 70).replace(/\s+\S*$/, "").replace(/[,;:\s-]+$/, "");
+  return `${cut}…`;
+}
+
+/** The story AI names a video whose title was only made from its idea; a title the user chose is never changed. */
+export function aiTitle(id: string, title: unknown): boolean {
+  const f = path.join(projectPath(id), "loranze.json");
+  const meta = readJson<ProjectMeta>(f);
+  const t = String(title ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+  if (!meta?.titleAuto || !t || t === meta.title) return false;
+  writeJson(f, { ...meta, title: t });
+  return true;
+}
+
 /** Rename a project (its title; the folder and id never change). */
-export function writeTitle(id: string, title: unknown): string {
+export function writeTitle(id: string, title: unknown, { byUser = true }: { byUser?: boolean } = {}): string {
   const t = String(title ?? "").trim().slice(0, 160);
   if (!t) throw new Error("a title can't be empty");
   const f = path.join(projectPath(id), "loranze.json");
   const meta = readJson<ProjectMeta>(f);
   if (!meta) throw new Error(`no project ${id}`);
-  writeJson(f, { ...meta, title: t });
+  const { titleAuto: _auto, ...rest } = meta;
+  writeJson(f, byUser ? { ...rest, title: t } : { ...meta, title: t });
   return t;
 }

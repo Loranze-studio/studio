@@ -18,7 +18,7 @@ import { Swap } from "./motion.tsx";
 import { useTheme } from "./theme.tsx";
 import { StoryBoard, useStory } from "./StoryBoard.tsx";
 import { StoryChat } from "./StoryChat.tsx";
-import { CastList, CastPanel } from "./CastBoard.tsx";
+import { CastList, CastPanel, useCast } from "./CastBoard.tsx";
 import { SetHead, SetsList, isSet } from "./WorldBoard.tsx";
 import { ShotHead, ShotsList } from "./AnimateBoard.tsx";
 import { StudioBoard } from "./StudioBoard.tsx";
@@ -447,6 +447,66 @@ function Frame({ st }: { st: Studio }) {
   );
 }
 
+/**
+ * In a browser there is no Blender viewport in the middle (Blender's own window has it), so show the next best thing:
+ * the latest picture of what's open (a character's portrait, a set's or a shot's last render), marked while Loranze
+ * AI is working on it in Blender and refreshed when it's done. One click renders the frame under the playhead.
+ */
+function BrowserViewer({ st }: { st: Studio }) {
+  const id = st.id, stage = st.project?.stage;
+  // what's open belongs to this stage? (a set left open from World isn't Animate's, a shot isn't World's)
+  const shot = !st.shot ? null : stage === "world" ? (isSet(st.shot) ? st.shot : null) : stage === "animate" || stage === "studio" ? (isSet(st.shot) ? null : st.shot) : st.shot;
+  const [v, setV] = useState(() => Date.now())   // never 0: a reload must not get the browser's old copy;
+  const [working, setWorking] = useState<string | null>(null);
+  const [missing, setMissing] = useState(false);
+  useEffect(() => { setWorking(null); setMissing(false); }, [id, shot]);
+  useEffect(() => onEvent((ev) => {
+    if (!id || !("project" in ev) || ev.project !== id) return;
+    if (ev.type === "ai" && ev.shot === shot) {
+      if (ev.phase === "start") setWorking("Loranze AI is working on this in Blender…");
+      else if (ev.phase === "step") setWorking(ev.say || "Loranze AI is working on this in Blender…");
+      else if (ev.phase === "done" || ev.phase === "error") {
+        setWorking(null);
+        // a set's picture is made by the service after its turn; a shot's is made here
+        if (ev.phase === "done" && shot && !isSet(shot)) {
+          setWorking("Rendering its picture in Blender…");
+          api.preview(id, shot).then(() => { setMissing(false); setV(Date.now()); setWorking(null); })
+            .catch((e) => setWorking(`Couldn't render its picture: ${(e as Error).message}. Try “Render this frame”.`));
+        }
+      }
+    }
+    if (ev.type === "sets" && ev.phase === "built") { setMissing(false); setV(Date.now()); }
+  }), [id, shot]);
+  if (stage === "characters" && id) return <CastViewer id={id} />;
+  const src = (shot ? st.rendered : null) ?? (id && shot ? `/files/${id}/${shot}/previews/frame.png?v=${v}` : null);
+  useEffect(() => { setMissing(false); }, [src]);   // a new picture: try it, even if the last one wasn't there
+  return (
+    <div className="viewer browser-viewer">
+      {src && !missing
+        ? <img key={src} src={src} alt="The latest picture of this shot" onError={() => setMissing(true)} onLoad={() => setMissing(false)} />
+        : <p className="muted small">{shot ? "No picture of this yet. Render one, or build it with Loranze AI." : "Pick a place or a shot on the left."}</p>}
+      {working && <p className="browser-working">{!working.startsWith("Couldn't") && <span className="dot" />}{working}</p>}
+      <div className="browser-viewer-bar">
+        <span className="muted small">The live 3D view is in Blender's window. This is its latest render.</span>
+        {shot && <button className="btn ghost" disabled={!!st.busy} onClick={st.onRender}>Render this frame</button>}
+      </div>
+    </div>
+  );
+}
+
+/** The Characters stage in a browser: the selected character's portrait, big. */
+function CastViewer({ id }: { id: string }) {
+  const { state } = useCast(id);
+  const c = state?.cast.find((x) => x.id === state.selected);
+  const src = c?.item?.thumb ? `/thumbs/${id}/${c.id}.png?v=${c.item.version}` : null;
+  return (
+    <div className="viewer browser-viewer">
+      {src ? <img src={src} alt={c?.name ?? ""} /> : <p className="muted small">{c ? `${c.name} isn't made yet.` : "Pick a character on the left."}</p>}
+      <div className="browser-viewer-bar"><span className="muted small">The live 3D view is in Blender's window.</span></div>
+    </div>
+  );
+}
+
 export function App() {
   const st = useStudio();
   if (PART === "frame") return <Frame st={st} />;
@@ -461,7 +521,7 @@ export function App() {
       <div className="whole">
         <div className="part left"><Left st={st} /></div>
         <div className="centre">
-          <div className="viewer empty">The 3D view is Blender's own window.</div>
+          <BrowserViewer st={st} />
           <div className="part bottom"><Bottom st={st} /></div>
         </div>
         <div className="part right"><Right st={st} /></div>
