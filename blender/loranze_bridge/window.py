@@ -92,7 +92,7 @@ SIDES = ("left", "right", "bottom", "center", "frame")
 # center: a page over the 3D view itself, when shown. frame: Loranze's app page: the whole window when `full` (the
 # projects, a project's overview, the pages that don't need the 3D view), else only the strip over Blender's top bar
 # (the page bar above the 3D editor)
-_ui = {"want": "simple", "panels": {}, "views": {}, "error": None, "fresh": False}
+_ui = {"want": "simple", "panels": {}, "views": {}, "error": None, "fresh": False, "cover": None, "ready_at": None}
 # panels: side -> {"url", "size"} (points: width for left/right, height for bottom); views: side -> WebPanel
 
 
@@ -221,6 +221,9 @@ def _ui_tick():
         win = _window()
         if win is None:
             return 0.2
+        if _ui.get("covering") and _ui["cover"] is None and not _ui.get("uncovered"):
+            cover()
+        brand()
         want = _ui["want"]
         if want == "simple" and not _is_loranze(win):
             ws = bpy.data.workspaces.get(WS)
@@ -268,6 +271,7 @@ def _place_panels(win):
         if v3d is not None:
             areas = _sides(win.screen, v3d)
     k = _px(win)
+    shown = []
     frame = _ui["panels"].get("frame")
     whole = bool(frame and frame["show"] and frame.get("full") and _is_loranze(win))
     for side, spec in sorted(_ui["panels"].items(), key=lambda kv: kv[0] == "frame"):   # the frame last: on top
@@ -290,6 +294,7 @@ def _place_panels(win):
                 top = h - below if 12 <= h - below <= 80 else spec["size"]
                 view.place(0, h - top, w, top, GROW_WIDTH | GROW_BOTTOM)
             view.show(True)
+            shown.append(view)
             continue
         if whole:   # the app page covers the window: nothing shows through it
             view.show(False)
@@ -300,6 +305,88 @@ def _place_panels(win):
             continue
         view.place(a.x / k, a.y / k, a.width / k, a.height / k, grow.get(side, 0))
         view.show(True)
+        shown.append(view)
+    _uncover_when_ready(shown)
+
+
+import time as _time
+_T0 = _time.monotonic()
+_PETALS = ("#ff78c5", "#ffd05b", "#8fd06a", "#9bf1cd", "#bfe1fb", "#7458d0")
+
+
+def _cover_html(c):
+    petals = "".join(f'<ellipse cx="20" cy="12.5" rx="4.6" ry="6.4" fill="{f}" stroke="#fff" stroke-width="1.2" '
+                     f'transform="rotate({i * 60} 20 20)"/>' for i, f in enumerate(_PETALS))
+    return f"""<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{{margin:0;height:100%;background:transparent;overflow:hidden;cursor:default;-webkit-user-select:none}}
+body{{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+  font:500 14px -apple-system,system-ui,sans-serif;color:{c["muted"]}}}
+svg{{width:76px;height:76px;filter:drop-shadow(0 10px 30px rgba(0,0,0,.25))}}
+.spin{{transform-origin:20px 20px;animation:t 2.4s linear infinite}}
+@keyframes t{{to{{transform:rotate(360deg)}}}}
+.slow{{opacity:0;transition:opacity .4s;max-width:420px;text-align:center;line-height:1.5}}
+.late .slow{{opacity:1}}
+</style></head><body>
+<svg viewBox="0 0 40 40"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3195e0"/>
+<stop offset="1" stop-color="#49a9f3"/></linearGradient><mask id="m"><rect width="40" height="40" fill="#fff"/>
+<circle cx="20" cy="20" r="3.8" fill="#000"/></mask></defs><rect x="1" y="1" width="38" height="38" rx="12" fill="url(#g)"/>
+<g mask="url(#m)"><g class="spin">{petals}</g></g><circle cx="20" cy="20" r="3.8" fill="none" stroke="#fff" stroke-width="1.2"/></svg>
+<div class="slow">Loranze is taking longer than usual to start.<br>If it stays like this, quit and open it again
+(what happened is in ~/Loranze/logs/core.log).</div>
+<script>setTimeout(()=>document.body.classList.add("late"),25000)</script></body></html>"""
+
+
+def cover():
+    """Loranze as one app: its start screen over the window at once, before Blender draws anything of its own.
+    Taken away by _place_panels once the studio's pages have loaded. True when it is up."""
+    import sys
+    if sys.platform != "darwin" or _ui["cover"] is not None:
+        return _ui["cover"] is not None
+    _ui["covering"] = True
+    from . import theme as t
+    from .webpanel_mac import Cover
+    c = t.SKY["dark" if t.dark_mode() else "light"]
+    try:
+        _ui["cover"] = Cover(c["ground"], _cover_html(c))
+        from .webpanel_mac import brand_window, own_title
+        if not own_title():
+            brand_window()
+    except Exception as e:   # no window yet: the layout timer tries again
+        _ui["error"] = str(e)
+        return False
+    return True
+
+
+def _uncover_when_ready(shown):
+    """The studio's visible pages have loaded (and had a moment to paint): the start screen goes."""
+    cov = _ui["cover"]
+    if cov is None:
+        return
+    import time
+    from .webpanel_mac import loading
+    if not shown or any(loading(v.view) for v in shown):
+        _ui["ready_at"] = None
+        cov.front()
+        return
+    if _ui["ready_at"] is None:
+        _ui["ready_at"] = time.monotonic()
+        cov.front()
+    elif time.monotonic() - _ui["ready_at"] > 0.6:
+        cov.close()
+        _ui["cover"], _ui["uncovered"] = None, True
+        print(f"Loranze: the studio is on screen ({time.monotonic() - _T0:.1f} s after Blender's window)", flush=True)
+
+
+def brand():
+    """The window's title says Loranze (Blender writes "shot.blend - Blender 4.5" there on every open and save)."""
+    import sys
+    if sys.platform == "darwin" and not bpy.app.background and _ui["panels"]:
+        try:
+            from .webpanel_mac import brand_window, own_title
+            if not own_title():
+                brand_window()
+        except Exception:
+            pass
 
 
 def start_ui():

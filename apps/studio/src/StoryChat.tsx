@@ -1,7 +1,7 @@
-// The Story page's left side: Loranze AI, the director's partner. The whole conversation is kept (story/chat.json);
+// The Story page's left side: Loranze Agent, the director's partner. The whole conversation is kept (story/chat.json);
 // each turn shows what it did in a drop-down, and quick asks sit over the box. It writes onto the board on the right.
 import { useEffect, useRef, useState } from "react";
-import type { Story, StoryChatTurn, StoryStep } from "@loranze/core/types";
+import type { Story, StoryChatTurn, StoryStep } from "./types.ts";
 import { api } from "./api.ts";
 import { onEvent } from "./events.ts";
 import { LogoMark, LoranzeLoading } from "./MissionControl.tsx";
@@ -14,7 +14,7 @@ export const Bubble = ({ you, children }: { you?: boolean; children: React.React
 
 const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
 
-/** Loranze AI's words, read cleanly: **bold** as bold, [name](link) as a link, bare links shortened, and a closing
+/** Loranze Agent's words, read cleanly: **bold** as bold, [name](link) as a link, bare links shortened, and a closing
  * "Sources:" list as small chips under the words instead of a wall of addresses. */
 export function Said({ text }: { text: string }) {
   const m = text.match(/\n\s*(?:\*\*)?sources:?(?:\*\*)?:?\s*\n([\s\S]*)$/i);
@@ -43,7 +43,7 @@ export function Said({ text }: { text: string }) {
   );
 }
 
-/** What Loranze AI did in a turn, folded away once it's done. */
+/** What Loranze Agent did in a turn, folded away once it's done. */
 function Steps({ t, live, onStop }: { t: StoryChatTurn; live: boolean; onStop: () => void }) {
   const [open, setOpen] = useState(live);
   useEffect(() => { setOpen(live); }, [live]);
@@ -106,7 +106,7 @@ function Steps3({ project, story }: { project: string; story: Story }) {
   );
 }
 
-/** Quick asks over the box: one click, Loranze AI does it. */
+/** Quick asks over the box: one click, Loranze Agent does it. */
 const QUICK: [string, string][] = [
   ["Three new hooks", "Give me three new hooks, stronger than these: each the first 2 seconds, what we see and the first words."],
   ["Sketch every shot", "Redraw the sketch of every shot so each matches its words and reads clearly as a storyboard thumbnail: who's where, how big, and the movement."],
@@ -149,7 +149,7 @@ export function StoryChat({ project }: { project: string }) {
     });
   }, [project]);
 
-  // a project that came with its topic: Loranze AI gets to know it and drafts the story by itself (the core does it once)
+  // a project that came with its topic: Loranze Agent gets to know it and drafts the story by itself (the core does it once)
   const [loaded, setLoaded] = useState(false);
   useEffect(() => { setLoaded(false); api.storyChat(project).then(() => setLoaded(true)).catch(() => {}); }, [project]);
   useEffect(() => {
@@ -183,7 +183,7 @@ export function StoryChat({ project }: { project: string }) {
       <header className="flex items-center gap-2.5 border-0 border-b border-solid border-line px-4 py-3">
         <LogoMark size={32} spin={working} />
         <div className="min-w-0 flex-1">
-          <p className="m-0 text-[14px] font-semibold text-ink">Loranze AI</p>
+          <p className="m-0 text-[14px] font-semibold text-ink">Loranze Agent</p>
           <p className="m-0 flex items-center gap-1.5 text-[11.5px] text-muted"><span className={`size-1.5 rounded-full ${working ? "bg-accent" : "bg-fresh"}`} />{working ? "Working on the story…" : step === "topic" ? "Finding the topic · web search" : "Director mode · your Claude Code"}</p>
         </div>
       </header>

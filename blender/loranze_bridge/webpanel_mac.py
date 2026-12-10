@@ -92,6 +92,7 @@ class WebPanel:
             _send(None, self.view, "setInspectable:", True, argtypes=(ctypes.c_bool,))   # Safari ▸ Develop, for debugging
         except Exception:
             pass
+        _no_background(self.view)
         _send(None, self.content, "addSubview:", self.view, argtypes=(ctypes.c_void_p,))
         self.frame = None
         self.grow = 0
@@ -127,3 +128,96 @@ class WebPanel:
 
     def close(self):
         _send(None, self.view, "removeFromSuperview")
+
+
+def _no_background(view):
+    """A web view draws nothing of its own until its page paints (WebKit's default is a white sheet: a flash)."""
+    no = _send(ctypes.c_void_p, _cls("NSNumber"), "numberWithBool:", False, argtypes=(ctypes.c_bool,))
+    _send(None, view, "setValue:forKey:", no, _str("drawsBackground"), argtypes=(ctypes.c_void_p, ctypes.c_void_p))
+
+
+def _cg_color(hexcol):
+    cg = ctypes.cdll.LoadLibrary("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+    make = cg.CGColorCreateSRGB
+    make.restype, make.argtypes = ctypes.c_void_p, [ctypes.c_double] * 4
+    h = hexcol.lstrip("#")
+    return make(*(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)), 1.0)
+
+
+class Cover:
+    """Loranze's start screen over the whole window, from Blender's first frame until the studio has painted: one
+    colour (a layer, so it shows at once) and the turning-flower tile (a page with no background)."""
+
+    def __init__(self, bg, html):
+        self.win = _blender_window()
+        if not self.win:
+            raise RuntimeError("Blender's window isn't open yet")
+        self.content = _send(ctypes.c_void_p, self.win, "contentView")
+        b = _send(Rect, self.content, "bounds")
+        self.view = _send(ctypes.c_void_p, _send(ctypes.c_void_p, _cls("NSView"), "alloc"), "initWithFrame:", b, argtypes=(Rect,))
+        _send(None, self.view, "setWantsLayer:", True, argtypes=(ctypes.c_bool,))
+        _send(None, _send(ctypes.c_void_p, self.view, "layer"), "setBackgroundColor:", _cg_color(bg), argtypes=(ctypes.c_void_p,))
+        _send(None, self.view, "setAutoresizingMask:", GROW_WIDTH | GROW_HEIGHT, argtypes=(ctypes.c_ulong,))
+        conf = _send(ctypes.c_void_p, _send(ctypes.c_void_p, _cls("WKWebViewConfiguration"), "alloc"), "init")
+        web = _send(ctypes.c_void_p, _send(ctypes.c_void_p, _cls("WKWebView"), "alloc"), "initWithFrame:configuration:",
+                    Rect(0, 0, b.w, b.h), conf, argtypes=(Rect, ctypes.c_void_p))
+        _no_background(web)
+        _send(None, web, "setAutoresizingMask:", GROW_WIDTH | GROW_HEIGHT, argtypes=(ctypes.c_ulong,))
+        _send(ctypes.c_void_p, web, "loadHTMLString:baseURL:", _str(html), None, argtypes=(ctypes.c_void_p, ctypes.c_void_p))
+        _send(None, self.view, "addSubview:", web, argtypes=(ctypes.c_void_p,))
+        self.front()
+
+    def front(self):
+        """On top of everything else in the window (panels made later go above it otherwise)."""
+        _send(None, self.content, "addSubview:positioned:relativeTo:", self.view, 1, None,
+              argtypes=(ctypes.c_void_p, ctypes.c_long, ctypes.c_void_p))
+
+    def close(self):
+        _send(None, self.view, "removeFromSuperview")
+
+
+def loading(view):
+    """The page is still on its way (navigation not finished)."""
+    return bool(_send(ctypes.c_bool, view, "isLoading"))
+
+
+_owned = {}
+
+
+def own_title(title="Loranze"):
+    """Blender's window keeps Loranze's title for good: Blender sets "shot.blend - Blender 4.5" (and the file's icon)
+    on every open and save, which showed for a moment before brand_window put it back. Its window class (Blender's own
+    NSWindow subclass, never NSWindow itself) gets a setTitle: that always writes `title`, and no file icon."""
+    if _owned:
+        return True
+    win = _blender_window()
+    if not win:
+        return False
+    o = _objc
+    o.object_getClass.restype, o.object_getClass.argtypes = ctypes.c_void_p, [ctypes.c_void_p]
+    o.class_getName.restype, o.class_getName.argtypes = ctypes.c_char_p, [ctypes.c_void_p]
+    o.class_getInstanceMethod.restype, o.class_getInstanceMethod.argtypes = ctypes.c_void_p, [ctypes.c_void_p, ctypes.c_void_p]
+    o.method_getImplementation.restype, o.method_getImplementation.argtypes = ctypes.c_void_p, [ctypes.c_void_p]
+    o.class_replaceMethod.restype = ctypes.c_void_p
+    o.class_replaceMethod.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p]
+    cls = o.object_getClass(win)
+    if o.class_getName(cls) in (b"NSWindow", b"NSPanel"):
+        return False   # a shared class: every window would change
+    SETTER = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)
+    fixed = _send(ctypes.c_void_p, _str(title), "retain")
+    sel_title = o.sel_registerName(b"setTitle:")
+    orig = SETTER(o.method_getImplementation(o.class_getInstanceMethod(cls, sel_title)))
+
+    def set_title(this, cmd, _text):
+        orig(this, cmd, fixed)
+
+    def set_file(this, cmd, _path):
+        pass
+
+    keep = [orig, SETTER(set_title), SETTER(set_file)]
+    o.class_replaceMethod(cls, sel_title, ctypes.cast(keep[1], ctypes.c_void_p), b"v@:@")
+    for name in (b"setRepresentedFilename:", b"setRepresentedURL:"):
+        o.class_replaceMethod(cls, o.sel_registerName(name), ctypes.cast(keep[2], ctypes.c_void_p), b"v@:@")
+    _owned["keep"] = keep
+    _send(None, win, "setTitle:", None, argtypes=(ctypes.c_void_p,))
+    return True

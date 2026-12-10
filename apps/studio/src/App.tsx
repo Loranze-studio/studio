@@ -2,9 +2,9 @@
 // ?embed=frame, the app page: the page bar on top, and under it the whole window for the pages that aren't 3D (your
 // projects, a project's overview, Story, Studio); on the 3D pages (Characters, World, Animate) it is only the bar,
 // over Blender's top bar, and the editor sits under it: ?embed=left (the stage's list, what's in the shot),
-// ?embed=right (the inspector and Loranze AI) and ?embed=bottom (the timeline) around Blender's 3D view.
-// In a browser (LORANZE_HUB=0) the same parts sit on one page. They agree through the Loranze service: it holds what
-// is open (and which page), and streams what happens (in Blender, and in the other panels).
+// ?embed=right (the inspector and Loranze Agent) and ?embed=bottom (the timeline) around Blender's 3D view.
+// With no ?embed (a browser, for development) the same parts sit on one page. They agree through Loranze's core: it
+// holds what is open (and which page), and streams what happens (in Blender, and in the other panels).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api.ts";
 import { onEvent } from "./events.ts";
@@ -23,7 +23,7 @@ import { SetHead, SetsList, isSet } from "./WorldBoard.tsx";
 import { ShotHead, ShotsList } from "./AnimateBoard.tsx";
 import { StudioBoard } from "./StudioBoard.tsx";
 import { ROLES, fold, shape } from "./structure.ts";
-import type { CollectionTree, Manifest, ManifestObject, Project, Stage, StageState, Story, StoryStep, View } from "@loranze/core/types";
+import type { CollectionTree, Manifest, ManifestObject, Project, Stage, StageState, Story, StoryStep, View } from "./types.ts";
 const PART = new URLSearchParams(location.search).get("embed");   // "frame" | "left" | "right" | "bottom" | null (browser)
 
 const message = (e: unknown) => (e as Error).message;
@@ -350,7 +350,7 @@ function Scenes({ id }: { id: string }) {
   );
 }
 
-// ---------- right: the shot's controls, the inspector, Loranze AI ----------
+// ---------- right: the shot's controls, the inspector, Loranze Agent ----------
 
 function Right({ st }: { st: Studio }) {
   const id = st.id, shot = st.shot;
@@ -364,7 +364,7 @@ function Right({ st }: { st: Studio }) {
       <div className="part-body welcome">
         <h2>Make a video</h2>
         <p className="muted">Open a project on the left. Its shot opens here in the middle, in Blender, exactly as it will look.</p>
-        <p className="muted">Then click anything in the shot to change just that, by hand or by asking Loranze AI.</p>
+        <p className="muted">Then click anything in the shot to change just that, by hand or by asking Loranze Agent.</p>
       </div>
     );
   }
@@ -399,7 +399,7 @@ function Right({ st }: { st: Studio }) {
 // ---------- bottom: the timeline ----------
 
 function Bottom({ st }: { st: Studio }) {
-  if (st.id && st.project?.stage === "characters") return <div className="part-body"><p className="muted small">Characters: pick one on the left; Blender shows it here in the middle. Change its look on the right, by hand or by asking Loranze AI.</p></div>;
+  if (st.id && st.project?.stage === "characters") return <div className="part-body"><p className="muted small">Characters: pick one on the left; Blender shows it here in the middle. Change its look on the right, by hand or by asking Loranze Agent.</p></div>;
   if (!st.m) return <div className="part-body"><p className="muted small">The shot's timeline shows here.</p></div>;
   const m = st.m;
   return (
@@ -417,7 +417,7 @@ function Bottom({ st }: { st: Studio }) {
 /** The pages that cover Blender's window (the core lays the window out the same way: shots.ts frameFull). */
 const isFull = (st: Studio) => !st.id || st.overview || st.project?.stage === "story" || st.project?.stage === "studio";
 
-/** Story as a page: Loranze AI on the left, the story being designed on the right (director mode). */
+/** Story as a page: Loranze Agent on the left, the story being designed on the right (director mode). */
 function StoryPage({ st }: { st: Studio }) {
   return (
     <div className="grid h-full min-h-0 grid-cols-[minmax(320px,380px)_minmax(0,1fr)]">
@@ -436,7 +436,7 @@ function Frame({ st }: { st: Studio }) {
   if (!id) return <div className="frame"><main className="frame-body"><Swap id="home" className="swap"><Home onOpen={(p, over) => st.open(p, null, over)} theme={st.theme} /></Swap></main></div>;
   const body = st.overview ? <Overview id={id} title={st.project?.title ?? id} prod={st.prod} frame={st.project?.frame} onStage={st.onStage} />
       : stage === "story" ? <StoryPage st={st} />
-        : stage === "studio" ? <StudioBoard id={id} title={st.project?.title ?? id} /> : null;
+        : stage === "studio" ? <StudioBoard id={id} title={st.project?.title ?? id} frame={st.project?.frame} /> : null;
   return (
     <div className={`frame ${threeD ? "strip" : ""}`}>
       <PageBar title={id ? st.project?.title ?? id : undefined} stage={stage} overview={st.overview} prod={st.prod} theme={st.theme}
@@ -463,8 +463,8 @@ function BrowserViewer({ st }: { st: Studio }) {
   useEffect(() => onEvent((ev) => {
     if (!id || !("project" in ev) || ev.project !== id) return;
     if (ev.type === "ai" && ev.shot === shot) {
-      if (ev.phase === "start") setWorking("Loranze AI is working on this in Blender…");
-      else if (ev.phase === "step") setWorking(ev.say || "Loranze AI is working on this in Blender…");
+      if (ev.phase === "start") setWorking("Loranze Agent is working on this in Blender…");
+      else if (ev.phase === "step") setWorking(ev.say || "Loranze Agent is working on this in Blender…");
       else if (ev.phase === "done" || ev.phase === "error") {
         setWorking(null);
         // a set's picture is made by the service after its turn; a shot's is made here
@@ -484,7 +484,7 @@ function BrowserViewer({ st }: { st: Studio }) {
     <div className="viewer browser-viewer">
       {src && !missing
         ? <img key={src} src={src} alt="The latest picture of this shot" onError={() => setMissing(true)} onLoad={() => setMissing(false)} />
-        : <p className="muted small">{shot ? "No picture of this yet. Render one, or build it with Loranze AI." : "Pick a place or a shot on the left."}</p>}
+        : <p className="muted small">{shot ? "No picture of this yet. Render one, or build it with Loranze Agent." : "Pick a place or a shot on the left."}</p>}
       {working && <p className="browser-working">{!working.startsWith("Couldn't") && <span className="dot" />}{working}</p>}
       <div className="browser-viewer-bar">
         <span className="muted small">The live 3D view is in Blender's window. This is its latest render.</span>

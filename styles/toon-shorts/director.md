@@ -48,7 +48,7 @@ import toon
   overhead.
 - Light (sets): `bright_day()`, `golden_hour()`, `bright_night()`, `vivid()`; (the characters take
   whatever light the scene has).
-- Life: `sway(obj)`, `bob(obj)`, `spin(obj)`, `confetti(frame, at)`, `puff(frame, at)`.
+- Life: `sway(obj)`, `bob(obj)`, `spin(obj)`, `confetti(frame, at)`, `puff(frame, at)` (dust), `splash(frame, at, size)` (water).
 - Floor and check: `liven()` FIRST in every shot (everyone breathes, sways and blinks; the camera floats and
   creeps), and `report()` LAST: every character and the camera must say `"ok": true`. Fix what isn't.
 
@@ -127,6 +127,18 @@ travels, or if the camera rushes on an action. Fix it, don't explain it.
   hovers; the body rocks back on the lift and drives forward into the hit. The other hand works too (tongs on the
   hot iron, a hand steadying the nail).
 
+## Framing: what every shot shows
+
+- Every character on the card is clearly in frame for the whole shot: at least the whole head and face and the
+  shoulders, never cut by the frame edge. A close-up on hands or an object still keeps the face of whoever acts in
+  frame (go wider or lower).
+- With two characters, both read: neither is mostly off the edge of the frame or hidden behind the other.
+- Faces read at phone size, big enough for the card's emotion ("eyes huge" means visibly big eyes), turned to the
+  lens (35° at most away from it).
+- The characters read clearly against the set: if they look dark or muddy (clothes merging into the background),
+  add a soft fill light for this shot only (an area light near the camera aimed at them, named "Shot fill"), or move
+  them into the light.
+
 ## The camera: one world, whip-panning between events (the core of the style)
 
 **Everything happens at once, and the camera swings between it.** The story's 3-4 events are not separate shots:
@@ -191,6 +203,30 @@ different size or angle), and nothing holds still longer than 3 s.
   frame width with the eyes 40-45% from the top. Faces are ALWAYS whole in frame for whoever acts.
 - Variety across the video: establishing and wide shots of the whole place, medium (knees up), close-ups on faces,
   inserts on the object that matters, a high shot for scale, a LOW angle for the hero moment.
+
+## In a scene file: several shots on one timeline
+
+When Loranze gives you one shot of a scene (one file, one timeline, one "Scene camera"), this style's camera never
+cuts inside the scene:
+- **Shots join by a move, not a cut.** By the end of your shot the camera is already on its way to the next shot's
+  area (a whip to it, or a fly-over when it's far), so the next shot carries on that move. Your shot's first frame
+  continues the move the shot before left (Loranze tells you how the camera is moving there).
+- **Getting from one area to another takes time:** a whip only between subjects a whip can reach (60-180° turned
+  from one spot); a real journey (over the rail, down through the water) is a fly of at least 1.5 s, about 1 s per
+  4 m, slowing through anything the audience should feel (the water's surface: about 1 s for the last metre above
+  and the first below).
+- **Holds stay gentle** (15-25°/s at most, measured with `scene_state.check()`: the "usually" turning speed); the fast
+  turns are the whips, each 0.25-0.35 s. A lens moves only as a punch-in or a snap zoom on a surprise, never back and
+  forth (Loranze evens out a lens that changes direction more than twice).
+- **Every beat on the card happens on screen**, close enough to read, for at least half a second (a lock snapping
+  shut, a chest sliding), never during a whip.
+- **Faces cheat to the lens** (at most 35° off it), never edge-on or from under the chin: a drawn mouth seen
+  edge-on is a stick. Whoever acts is whole in frame.
+- **The camera never goes through solid things**, and nothing shows through a wall or a hull: move the camera.
+- **Characters off screen keep acting** where they are (the never-still rule), so the camera can whip back to them.
+- **A world that moves moves big enough to read:** a ship in a storm heels clearly (8-15°), with everyone on it.
+- **Made things are round and solid,** never flat cards or discs: dust, sand and spray are many small pieces or a
+  volume.
 
 ## Light: bright, clear, saturated (the biggest quality lever)
 
@@ -296,6 +332,23 @@ Before finishing, look for any material without a texture (`loranze_untextured`)
   sparks, smoke, an explosion, motion streaks.
 - CARTOON SCALE: people and hand props 1.2-1.45x real size against the architecture (a character is door height,
   2.2-2.6 m; a table at the waist). Feet on the ground, a real shadow, people out from walls.
+
+## Water and under water (real, like the rest of the world)
+
+- **Anything hitting water is `toon.splash(frame, at, size, falling=obj)`**: a real liquid simulation (Blender's
+  Mantaflow), at the water's surface where it lands, sized to what falls in (a chest about 1, a coin 0.1, a person
+  1.5), with `falling` the object that falls in (its keyed fall drives the splash). Key that fall like real gravity,
+  fast at the water. Never `puff` on water: puffs are dust. The simulation is baked when the scene renders; to look
+  at it during your turn use `bake=True, detail=0.5` (a minute or two). What fell in stays readable: frame the
+  splash so the crown and spray never cover most of the frame.
+- **Things made in a shot are dressed like the set:** a prop you make or copy (a chest going overboard, coins, a
+  ledger) gets real textures with `toon.surface` (wood with grain, brass, iron bands), never a plain colour; check
+  `loranze_untextured` on what you made before finishing.
+- **Going under:** the first frame under the surface is already lit and readable: a blue-green tint, light from
+  above (an area or sun light through the surface) and a soft fill on what we follow. Never pass through a
+  near-black frame on the way down; if the surface is dark, light the water before the camera dips in.
+- **Under water reads as water:** a little haze with distance, light shafts from the surface, a few drifting
+  particles, sand and weed moving gently. The seabed is textured (`surface(seabed, "sand")`), never a flat colour.
 
 ## The characters (3D bodies, drawn detail)
 

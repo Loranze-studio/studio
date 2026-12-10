@@ -1,4 +1,4 @@
-// Ask Loranze AI: the user's own Claude Code changes the shot. With something selected, the request is about only
+// Ask Loranze Agent: the user's own Claude Code changes the shot. With something selected, the request is about only
 // that (and its parts) — the tools refuse anything else, and if anything outside it changed, the whole turn is put
 // back. The steps show as they happen; the changes show in Blender's window as they are made. The whole turn is one
 // Undo.
@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "./api.ts";
 import { onEvent } from "./events.ts";
 import { Said } from "./StoryChat.tsx";
-import type { AiOutcome, StudioEvent } from "@loranze/core/types";
+import type { AiOutcome, StudioEvent } from "./types.ts";
 
 /** A turn's end, as the panel keeps it: done or failed, with what changed (if it got that far). */
 type Outcome = Partial<AiOutcome> & { ms?: number };
@@ -72,7 +72,7 @@ export function AiPanel({ project, shot, selected, selectedName, onDone, onUndo 
 
   return (
     <div className="ai-panel">
-      <h3>Ask Loranze AI</h3>
+      <h3>Ask Loranze Agent</h3>
       <div className="ai-log" ref={box}>
         {history.slice(-3).map((t, i) => <Turn key={i} t={t} />)}
         {turn && <Turn t={turn} last />}

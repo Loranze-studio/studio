@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Loranze bridge: lets the Loranze app open, read, change and render shots in Blender.
+"""Loranze bridge: Loranze inside Blender: the window, its look and the studio's panels, and the commands that read and
+change a shot (commands.py).
 
-Hidden: Loranze starts `blender --background --python blender/bridge_main.py -- --port P --token T`.
-Shown (the app's normal way): Loranze starts Blender's window with this add-on and LORANZE_BRIDGE_PORT /
-LORANZE_BRIDGE_TOKEN set; the server then runs on a timer, so the window stays responsive. Blender's window is
-Loranze's 3D view: window.py keeps it simple and tells Loranze what the user does in it.
+The app: Loranze.app starts Blender with LORANZE_APP=1 and this add-on; register() makes the window Loranze's and
+starts Loranze's core (blender/loranze_core) in this same Blender, which calls the commands directly.
+Hidden (tests): `blender --background --python blender/bridge_main.py -- --port 0 --token T` serves the same commands
+over a local socket with a token (docs/BRIDGE_PROTOCOL.md).
 """
 bl_info = {
     "name": "Loranze Bridge",
@@ -15,20 +16,35 @@ bl_info = {
     "category": "System",
 }
 
-import os
 
-_server = None
+_server = None   # hidden mode's socket server
+_app = False     # the app has started in this Blender
 
 
-def _tick():
-    if _server is None or not _server.running:
-        return None
-    _server.poll()
-    return 0.01   # quick: scrubbing the timeline asks for a new frame many times a second
+def _keep_saved():
+    """The open file, saved once it has changes (a save is ~20 ms): never while something is being dragged or edited
+    (a modal operator), played, or in Edit mode; then it waits for the next quiet moment."""
+    import bpy
+    try:
+        wm = bpy.context.window_manager
+        if not bpy.data.filepath or not bpy.data.is_dirty or not wm.windows:
+            return 3.0
+        win = wm.windows[0]
+        if getattr(win, "modal_operators", None) or bpy.context.screen and bpy.context.screen.is_animation_playing:
+            return 1.0
+        if bpy.context.mode != "OBJECT":
+            return 3.0
+        from . import commands
+        with bpy.context.temp_override(window=win):
+            commands.save()
+    except Exception as e:
+        print(f"Loranze: keeping the shot saved failed: {e}", flush=True)
+        return 10.0
+    return 3.0
 
 
 def start(port: int, token: str):
-    """Start the server; returns it. In window mode it is polled by a timer; in hidden mode bridge_main polls it."""
+    """Hidden mode: serve the commands on a socket (bridge_main.py polls it). Returns the server."""
     global _server
     from .server import BridgeServer
     from . import window
@@ -38,26 +54,42 @@ def start(port: int, token: str):
 
 
 def register():
+    """The app: Blender's window becomes Loranze, and Loranze's core starts in this Blender."""
+    global _app
     import bpy
-    port, token = os.environ.get("LORANZE_BRIDGE_PORT"), os.environ.get("LORANZE_BRIDGE_TOKEN")
-    if port and token and not bpy.app.background and _server is None:
-        start(int(port), token)
-        bpy.app.timers.register(_tick, persistent=True)
-        from . import window
-        window.start_ui()
-        try:   # BlenderMCP's add-on: the AI's tools (vendor/blender-mcp)
-            from . import blendermcp
-            blendermcp.enable()
-        except Exception as e:   # Loranze still works without the AI
-            print(f"Loranze: BlenderMCP's add-on couldn't start: {e}", flush=True)
-        print(f"LORANZE_BRIDGE_READY port={_server.port}", flush=True)
+    from . import app
+    if not app.wanted() or bpy.app.background or _app:
+        return
+    _app = True
+    app.prepare()   # BlenderMCP's port, made here: Blender came first
+    try:   # Loranze's start screen before Blender draws anything (else the layout timer puts it up)
+        from . import commands, window   # commands first: it and window import each other
+        window.cover()
+    except Exception as e:   # only a look: Loranze still starts without it
+        print(f"Loranze: the start screen couldn't be shown: {e}", flush=True)
+    # saving a shot drew a thumbnail of the 3D view first (3 s in Real look): Loranze makes its own previews
+    bpy.context.preferences.filepaths.file_preview_type = "NONE"
+    # Blender's "save changes?" on quit is drawn under the studio's panels, where no one sees it: quitting just
+    # seemed not to work. Loranze keeps the open file saved instead (_keep_saved), so quitting is safe.
+    bpy.context.preferences.view.use_save_prompt = False
+    bpy.app.timers.register(_keep_saved, first_interval=3.0, persistent=True)
+    from . import window
+    window.watch()
+    window.start_ui()
+    try:   # BlenderMCP's add-on: the AI's tools (vendor/blender-mcp)
+        from . import blendermcp
+        blendermcp.enable()
+    except Exception as e:   # Loranze still works without the AI
+        print(f"Loranze: BlenderMCP's add-on couldn't start: {e}", flush=True)
+    app.start_core()   # the studio: Loranze's core, in this Blender
 
 
 def unregister():
-    global _server
+    global _server, _app
+    from . import theme, window
+    window.unwatch()
+    theme.uninstall()
     if _server is not None:
-        from . import theme, window
-        window.unwatch()
-        theme.uninstall()
         _server.close()
         _server = None
+    _app = False

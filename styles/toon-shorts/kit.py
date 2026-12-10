@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The Toon Shorts kit: the style's acting, camera, light and life, as calls Loranze AI makes in a shot.
+"""The Toon Shorts kit: the style's acting, camera, light and life, as calls Loranze Agent makes in a shot.
 
 Load it once in Blender (it stays loaded for the session), then call it in execute_blender_code:
 
@@ -3131,7 +3131,8 @@ def sparks(frame, at, count=150, speed=(1.8, 4.8), life=(0.3, 0.8), up=0.25, flo
 
 
 def puff(frame, at, size=0.5, seconds=0.5, colour="#f2efe9"):
-    """A cartoon dust puff (a landing, a skid, a crash, someone dashing off): a few round clouds pop and shrink."""
+    """A cartoon dust puff (a landing, a skid, a crash, someone dashing off): a few round clouds pop and shrink. Dust
+    only: anything hitting water is a `splash`."""
     p = _aim(at) if not isinstance(at, (tuple, list, Vector)) else Vector(at)
     if p is None:
         return
@@ -3154,6 +3155,235 @@ def puff(frame, at, size=0.5, seconds=0.5, colour="#f2efe9"):
         for fr, s in ((frame - 1, 0.001), (frame, r * 0.6), (frame + n // 3, r), (frame + n, 0.001)):
             _key(o, "scale", fr, (s, s, s))
         _key(o, "location", frame + n, o.location + Vector((0, 0, size * 0.4)))
+
+
+
+def _water_material(surface_z=None, size=1.0):
+    """Clear moving water, glassy with a touch of sea green, white where it's thin and fast. With `surface_z`: the
+    calm water at that level is see-through (the sea already draws it), so only what rises out of it shows."""
+    name = "Toon.SplashWater" if surface_z is None else f"Toon.SplashWater {surface_z:.2f}"
+    m = bpy.data.materials.get(name)
+    if m:
+        return m
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    if hasattr(m, "surface_render_method"):
+        m.surface_render_method = "DITHERED"
+    nt = m.node_tree
+    nt.nodes.clear()
+    out, bs = nt.nodes.new("ShaderNodeOutputMaterial"), nt.nodes.new("ShaderNodeBsdfPrincipled")
+    bs.inputs["Base Color"].default_value = (0.62, 0.8, 0.82, 1)
+    bs.inputs["Roughness"].default_value = 0.04
+    bs.inputs["IOR"].default_value = 1.33
+    bs.inputs["Transmission Weight"].default_value = 1.0
+    fr, foam, mix = nt.nodes.new("ShaderNodeLayerWeight"), nt.nodes.new("ShaderNodeBsdfDiffuse"), nt.nodes.new("ShaderNodeMixShader")
+    fr.inputs["Blend"].default_value = 0.12
+    foam.inputs["Color"].default_value = (0.9, 0.94, 0.95, 1)
+    nt.links.new(fr.outputs["Facing"], mix.inputs[0])   # edge-on (thin sheets, rims of drops): a little white water
+    nt.links.new(bs.outputs[0], mix.inputs[1])
+    nt.links.new(foam.outputs[0], mix.inputs[2])
+    if surface_z is None:
+        nt.links.new(mix.outputs[0], out.inputs["Surface"])
+        return m
+    # only moving water shows (the simulation's mesh carries each point's speed): the splash, while it flies and
+    # falls back; the calm water in the tank stays see-through, and the sea draws it
+    vel, ln, rng = nt.nodes.new("ShaderNodeAttribute"), nt.nodes.new("ShaderNodeVectorMath"), nt.nodes.new("ShaderNodeMapRange")
+    vel.attribute_name = "velocity"
+    ln.operation = "LENGTH"
+    rng.interpolation_type = "SMOOTHSTEP"
+    rng.inputs["From Min"].default_value = 0.35
+    rng.inputs["From Max"].default_value = 1.2
+    clear, keep = nt.nodes.new("ShaderNodeBsdfTransparent"), nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(vel.outputs["Vector"], ln.inputs[0])
+    nt.links.new(ln.outputs["Value"], rng.inputs["Value"])
+    nt.links.new(rng.outputs["Result"], keep.inputs[0])
+    nt.links.new(clear.outputs[0], keep.inputs[1])
+    nt.links.new(mix.outputs[0], keep.inputs[2])
+    nt.links.new(keep.outputs[0], out.inputs["Surface"])
+    return m
+
+
+def _world_box(ob):
+    """The world-space box around an object and everything under it that renders: (min, max)."""
+    pts = [x.matrix_world @ Vector(c) for x in [ob, *ob.children_recursive] if x.type == "MESH" for c in x.bound_box]
+    if not pts:
+        return ob.matrix_world.translation - Vector((0.2, 0.2, 0.2)), ob.matrix_world.translation + Vector((0.2, 0.2, 0.2))
+    return Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts))), \
+        Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+
+
+def splash(frame, at, size=1.0, falling=None, seconds=1.5, detail=1.0, bake=False):
+    """Something hits water: a real liquid simulation (Blender's Mantaflow), not a drawn effect. A small tank of
+    water is simulated at `at` (a point on the water's surface): what falls in (`falling`, an object or its name,
+    moving as you keyed it; else an unseen ball dropped in on `frame`) throws up a crown, spray and foam, and the
+    sea itself keeps drawing the calm water around it. `size`: about the width of what falls in, in metres.
+    `detail` scales the simulation's resolution (0.5 for a quick look, 1 for the film, 2 for a hero close-up).
+    The simulation is baked when the scene renders; `bake=True` bakes it now to look at (that takes a minute or
+    two). Returns the simulation's domain object (its collection is "Splash <frame>")."""
+    sc = scene()
+    p = Vector(at)
+    rate = fps()
+    n = int(seconds * rate)
+    tag = f"Splash {frame}"
+    col = bpy.data.collections.new(tag)
+    sc.collection.children.link(col)
+
+    def obj(name, me):
+        o = bpy.data.objects.new(name, me)
+        col.objects.link(o)
+        o["loranze_role"], o["loranze_role_source"] = "prop", "set"
+        return o
+
+    def box(name, lo, hi):
+        bm = bmesh.new()
+        bmesh.ops.create_cube(bm, size=1.0)
+        me = bpy.data.meshes.new(name)
+        bm.to_mesh(me)
+        bm.free()
+        o = obj(name, me)
+        o.location = (lo + hi) / 2
+        o.scale = hi - lo
+        return o
+
+    half, below, above = size * 2.4, size * 1.0, size * 3.0
+    dom = box(f"{tag} water", p - Vector((half, half, below)), p + Vector((half, half, above)))
+    pool = box(f"{tag} pool", p - Vector((half, half, below)) * 0.999, Vector((p.x + half * 0.999, p.y + half * 0.999, p.z)))
+    for o in (pool,):
+        o.hide_render, o.display_type = True, "WIRE"
+
+    if falling is not None:   # what falls in: a box the size of it, riding along with it
+        top = bpy.data.objects[falling] if isinstance(falling, str) else falling
+        sc.frame_set(frame)
+        lo, hi = _world_box(top)
+        hit = box(f"{tag} hits", lo, hi)
+        hit.parent = top
+        hit.matrix_parent_inverse = top.matrix_world.inverted()
+    else:                     # an unseen ball dropped in at a good speed
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=2, radius=size * 0.4)
+        me = bpy.data.meshes.new(f"{tag} hits")
+        bm.to_mesh(me)
+        bm.free()
+        hit = obj(f"{tag} hits", me)
+        for fr, z in ((frame - 8, size * 1.6), (frame, 0.0), (frame + 8, -size * 0.9)):
+            _key(hit, "location", fr, p + Vector((0, 0, z)), interp="LINEAR")
+    hit.hide_render, hit.display_type = True, "WIRE"
+
+    # how hard it hits: its speed into the water on the frame (what falls in drives how big the splash is)
+    def at_frame(fr):
+        sc.frame_set(fr)
+        return hit.matrix_world.translation.copy()
+    speed = max(2.0, min(14.0, (at_frame(frame - 1) - at_frame(frame + 1)).length * rate / 2))
+    # the burst: Blender's liquid barely takes a moving object's push, so (as effects artists do) the impact also
+    # throws a short ring of water up and out at the object's speed; the simulation does the rest (crown, spray, fall)
+    ring_r, ring_t = size * 0.55, size * 0.035   # a thin tube round the hole, just above the water
+    verts, faces, nu, nv = [], [], 32, 8
+    for i in range(nu):
+        a_ = 2 * math.pi * i / nu
+        for j in range(nv):
+            b_ = 2 * math.pi * j / nv
+            rr = ring_r + ring_t * math.cos(b_)
+            verts.append((rr * math.cos(a_), rr * math.sin(a_), ring_t * math.sin(b_)))
+    for i in range(nu):
+        for j in range(nv):
+            faces.append((i * nv + j, ((i + 1) % nu) * nv + j, ((i + 1) % nu) * nv + (j + 1) % nv, i * nv + (j + 1) % nv))
+    me = bpy.data.meshes.new(f"{tag} burst")
+    me.from_pydata(verts, [], faces)
+    burst = obj(f"{tag} burst", me)
+    burst.location = p + Vector((0, 0, ring_t * 1.5))
+    burst.hide_render, burst.display_type = True, "WIRE"
+    m = burst.modifiers.new("Burst", "FLUID")
+    m.fluid_type = "FLOW"
+    bs = m.flow_settings
+    for fr, on in ((frame - 1, False), (frame, True), (frame + 2, False)):   # pours for two frames only
+        bs.use_inflow = on
+        bs.keyframe_insert("use_inflow", frame=fr)
+    bs.flow_type, bs.flow_behavior, bs.flow_source = "LIQUID", "INFLOW", "MESH"
+    bs.use_initial_velocity = True
+    bs.velocity_normal = speed * 0.16
+    bs.velocity_coord = (0.0, 0.0, speed * 0.3)
+    bs.velocity_random = 0.4
+    bs.subframes = 2
+
+    m = pool.modifiers.new("Water", "FLUID")
+    m.fluid_type = "FLOW"
+    fs = m.flow_settings
+    fs.flow_type, fs.flow_behavior, fs.flow_source = "LIQUID", "GEOMETRY", "MESH"
+    m = hit.modifiers.new("Hits", "FLUID")
+    m.fluid_type = "EFFECTOR"
+    m.effector_settings.effector_type = "COLLISION"
+    m.effector_settings.subframes = 2
+
+    m = dom.modifiers.new("Splash", "FLUID")
+    m.fluid_type = "DOMAIN"
+    d = m.domain_settings
+    d.domain_type = "LIQUID"
+    d.resolution_max = max(32, int(110 * detail))
+    d.use_collision_border_top = False   # what's thrown high leaves the box (else it piles up under a lid)
+    d.use_fractions = True   # a finer edge between the water and what falls in: it carves and pushes properly
+    d.use_mesh = True
+    d.use_speed_vectors = True   # each point's speed on the mesh: the material shows only moving water
+    d.mesh_scale = 2
+    d.use_spray_particles = True   # spray only where the water is thrown hard (not the whole calm tank)
+    d.sndparticle_potential_min_energy, d.sndparticle_potential_max_energy = 2.0, 6.0
+    d.sndparticle_potential_min_wavecrest, d.sndparticle_potential_max_wavecrest = 3.0, 8.0
+    d.cache_type = "ALL"
+    d.cache_directory = f"//cache/{bpy.path.clean_name(tag)}"
+    d.cache_frame_start, d.cache_frame_end = frame - 10, frame + n
+    dom.data.materials.append(_water_material(p.z, size))
+    dom["loranze_bake"] = True
+    _spray_look(dom)
+    _key(dom, "hide_render", frame - 11, True, interp="CONSTANT")   # rendered only while it runs (the viewport
+    _key(dom, "hide_render", frame - 10, False, interp="CONSTANT")  # keeps it: Blender won't bake a hidden one)
+    _key(dom, "hide_render", frame + n + 1, True, interp="CONSTANT")
+    if bake:
+        bake_splashes(dom)
+    return dom
+
+
+def _spray_look(dom):
+    """The spray and foam the simulation throws: tiny drops of the same water, white foam bits."""
+    drop = bpy.data.objects.get("Toon.SprayDrop")
+    if drop is None:
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=1, radius=1.0)
+        me = bpy.data.meshes.new("Toon.SprayDrop")
+        bm.to_mesh(me)
+        bm.free()
+        me.materials.append(_water_material())
+        drop = bpy.data.objects.new("Toon.SprayDrop", me)
+        drop.hide_render = drop.hide_viewport = True
+        drop["loranze_role"], drop["loranze_role_source"] = "helper", "set"
+        dom.users_collection[0].objects.link(drop)
+    for ps in dom.particle_systems:
+        st = ps.settings
+        if "spray" not in st.name.lower():   # the liquid's own simulation particles: the mesh shows the water
+            st.render_type = "NONE"
+            continue
+        st.render_type, st.instance_object = "OBJECT", drop
+        st.particle_size = 0.006
+        st.size_random = 0.6
+
+
+def bake_splashes(only=None):
+    """Bake every splash that isn't baked yet (or `only` one domain). Rendering does this by itself."""
+    sc = scene()
+    doms = [only] if only is not None else [o for o in sc.objects if o.get("loranze_bake")]
+    done = []
+    for dom in doms:
+        m = next((x for x in dom.modifiers if x.type == "FLUID" and x.fluid_type == "DOMAIN"), None)
+        if m is None or m.domain_settings.has_cache_baked_any:
+            continue
+        now = sc.frame_current
+        sc.frame_set(m.domain_settings.cache_frame_start)
+        try:
+            with bpy.context.temp_override(scene=sc, object=dom, active_object=dom, selected_objects=[dom]):
+                bpy.ops.fluid.bake_all()
+        finally:
+            sc.frame_set(now)
+        _spray_look(dom)
+        done.append(dom.name)
+    return done
 
 
 # ---------- checking ----------

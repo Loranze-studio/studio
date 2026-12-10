@@ -1,7 +1,7 @@
 // What happens in Loranze (Blender, the AI, the story, the other panels), as one stream per page. Every part of a
 // panel listens to this one connection: the panels are separate pages that share the browser's few connections to
 // Loranze (about 6), so a stream each would leave none for requests.
-import type { StudioEvent } from "@loranze/core/types";
+import type { StudioEvent } from "./types.ts";
 export type { StudioEvent };
 
 type Listener = (ev: StudioEvent) => void;

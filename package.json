@@ -8,8 +8,9 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "test": "pnpm -r --if-present test",
-    "typecheck": "tsc -p . && pnpm --dir apps/studio typecheck"
+    "test": "python3 -I -m unittest discover -s blender/tests",
+    "typecheck": "pnpm --dir apps/studio typecheck",
+    "build": "pnpm --dir apps/studio build"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",

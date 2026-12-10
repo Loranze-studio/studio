@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A shot's rough storyboard sketch, drawn like a director's pencil thumbnail. Loranze AI draws it as a few shapes in
+// A shot's rough storyboard sketch, drawn like a director's pencil thumbnail. Loranze Agent draws it as a few shapes in
 // a 0-100 frame (types.ts SketchShape); a shot without one gets a rough one from its cast and its camera.
 import { useId } from "react";
-import type { SketchFill, SketchShape, StoryShot } from "@loranze/core/types";
+import type { SketchFill, SketchShape, StoryShot } from "./types.ts";
 
 /** The frame's shape from the project's ("9:16", "16:9", "1:1"). */
 export const frameRatio = (frame?: string) => {
@@ -14,7 +14,7 @@ const FILL: Record<SketchFill, string> = {
   none: "none", accent: "var(--accent)", mark: "var(--mark)", warm: "var(--warm)", fresh: "var(--fresh)", ink: "var(--ink)",
 };
 
-/** A rough sketch for a shot Loranze AI hasn't drawn: the cast standing on the ground, big for a close-up, small for a wide. */
+/** A rough sketch for a shot Loranze Agent hasn't drawn: the cast standing on the ground, big for a close-up, small for a wide. */
 export function roughSketch(shot: StoryShot, names: Record<string, string> = {}): SketchShape[] {
   const cam = shot.camera.toLowerCase(), cast = shot.cast.slice(0, 4);
   const close = /close|cu\b|face|detail|insert/.test(cam), wide = /wide|establish|aerial|long|ws\b/.test(cam);

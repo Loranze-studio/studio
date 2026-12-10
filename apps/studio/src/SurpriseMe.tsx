@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // "Surprise me" on the new-project form: a few questions (what kind of video, who for, a direction, where it goes,
 // which country), then Loranze looks at what's trending (YouTube, Google Trends, Wikipedia, Hacker News: core
-// trends.ts) and Loranze AI turns it into idea cards (core ideas.ts). "Use this idea" fills the form.
+// trends.ts) and Loranze Agent turns it into idea cards (core ideas.ts). "Use this idea" fills the form.
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api.ts";
 import { onEvent } from "./events.ts";
 import { LogoMark, LoranzeLoading } from "./MissionControl.tsx";
 import { ThemeToggle } from "./theme.tsx";
 import { AnimatePresence, Collapse, motion, SPRING } from "./motion.tsx";
-import type { IdeaCard, IdeasAsk, IdeasRun, SourceStatus, ThemeMode, VideoType } from "@loranze/core/types";
+import type { IdeaCard, IdeasAsk, IdeasRun, SourceStatus, ThemeMode, VideoType } from "./types.ts";
 
 /** The AI mark: a big four-pointed sparkle and a small one. */
 export function Sparkle({ size = 16, className = "" }: { size?: number; className?: string }) {
@@ -65,7 +65,7 @@ const ASK_KEY = "loranze:surprise-ask";
 const Pill = ({ on, onClick, children, title }: { on: boolean; onClick: () => void; children: React.ReactNode; title?: string }) =>
   <button type="button" className="pill" aria-pressed={on} onClick={onClick} title={title}>{children}</button>;
 
-/** The questions, as Loranze AI's first message in the left column. */
+/** The questions, as Loranze Agent's first message in the left column. */
 function Questions({ types, ask, set, region, onGo, busy }: { types: VideoType[]; ask: Partial<IdeasAsk>; set: (p: Partial<IdeasAsk>) => void; region: string; onGo: () => void; busy: boolean }) {
   const kinds = [{ id: "any", name: "Any type", about: "Loranze picks what suits each idea" }, ...types.map((t) => ({ id: t.id, name: t.name, about: t.about }))];
   const country = ask.region || region;
@@ -97,7 +97,7 @@ function Questions({ types, ask, set, region, onGo, busy }: { types: VideoType[]
           {PLATFORMS.map((p) => {
             const on = !!ask.platforms?.includes(p);
             return <Pill key={p} on={on} onClick={() => set({ platforms: on ? ask.platforms!.filter((x) => x !== p) : [...(ask.platforms ?? []), p] })}
-              title={p === "Facebook" ? "Facebook has no open trends: Loranze AI searches the web for what's doing well there" : undefined}>{p}</Pill>;
+              title={p === "Facebook" ? "Facebook has no open trends: Loranze Agent searches the web for what's doing well there" : undefined}>{p}</Pill>;
           })}
         </div>
       </fieldset>
@@ -142,7 +142,7 @@ function SourceRow({ s }: { s: SourceStatus }) {
 
 
 /** One turn's research, as a drop-down under what was asked: the sources (first turn), the strongest trends, and
- * every search and page Loranze AI read. Open while it works; closed after, with a one-line summary. */
+ * every search and page Loranze Agent read. Open while it works; closed after, with a one-line summary. */
 function Research({ run, turn, first, live }: { run: IdeasRun; turn: IdeasRun["log"][number]; first: boolean; live: boolean }) {
   const [open, setOpen] = useState(live);
   useEffect(() => { setOpen(live); }, [live]);
@@ -185,7 +185,7 @@ function Research({ run, turn, first, live }: { run: IdeasRun; turn: IdeasRun["l
             </ol>
           </>}
           {(steps.length > 0 || live) && <>
-            <H>Loranze AI</H>
+            <H>Loranze Agent</H>
             <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
               <AnimatePresence initial={false}>
                 {steps.map((x, i) => {
@@ -275,7 +275,7 @@ function MoreTile({ onClick, disabled }: { onClick: () => void; disabled: boolea
   return (
     <motion.button type="button" onClick={onClick} disabled={disabled} initial="off" whileHover={disabled ? undefined : "on"} whileTap={disabled ? undefined : { scale: 0.985 }}
       variants={{ off: { y: 0 }, on: { y: -3, transition: SPRING.soft } }}
-      title="Loranze AI looks again and adds 5 new ideas, different from these"
+      title="Loranze Agent looks again and adds 5 new ideas, different from these"
       className="flex min-h-[230px] cursor-pointer flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-line bg-transparent p-5 font-sans text-ink transition-colors hover:border-accent hover:bg-panel disabled:cursor-default disabled:opacity-50">
       <span className="relative grid size-16 place-items-center rounded-2xl bg-panel shadow-raise">
         <motion.span variants={{ off: { rotate: 0, scale: 1 }, on: { rotate: 90, scale: 1.12 } }} transition={SPRING.soft} className="grid text-accent"><Sparkle size={30} /></motion.span>
@@ -294,7 +294,7 @@ const Bubble = ({ you, children }: { you?: boolean; children: React.ReactNode })
   <div className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed whitespace-pre-line ${you ? "self-end rounded-br-md bg-mark text-mark-text" : "self-start rounded-bl-md bg-panel text-ink shadow-raise"}`}>{children}</div>
 );
 
-/** Full window: Loranze AI and its research on the left, the ideas on the right. `onUse`: fill the form from an idea. */
+/** Full window: Loranze Agent and its research on the left, the ideas on the right. `onUse`: fill the form from an idea. */
 export function SurprisePanel({ types, theme, onClose, onUse }: { types: VideoType[]; theme: ThemeMode; onClose: () => void; onUse: (c: IdeaCard) => void }) {
   const [ask, setAsk] = useState<Partial<IdeasAsk>>(() => { try { return JSON.parse(localStorage.getItem(ASK_KEY) ?? "{}"); } catch { return {}; } });
   const set = (p: Partial<IdeasAsk>) => setAsk((a) => { const n = { ...a, ...p }; try { localStorage.setItem(ASK_KEY, JSON.stringify(n)); } catch { /* fine */ } return n; });
@@ -348,12 +348,12 @@ export function SurprisePanel({ types, theme, onClose, onUse }: { types: VideoTy
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: 0.18 } }} exit={{ opacity: 0, transition: { duration: 0.15 } }}
       className="fixed inset-0 z-50 grid grid-cols-[minmax(320px,380px)_minmax(0,1fr)] bg-ground" role="dialog" aria-modal="true" aria-label="Surprise me">
 
-      {/* left: Loranze AI, like the editor's AI panel */}
+      {/* left: Loranze Agent, like the editor's AI panel */}
       <aside className="flex min-h-0 flex-col border-0 border-r border-solid border-line bg-panel-soft/60">
         <header className="flex items-center gap-2.5 border-0 border-b border-solid border-line px-4 py-3">
           <LogoMark size={32} spin={busy} />
           <div className="min-w-0 flex-1">
-            <p className="m-0 text-[14px] font-semibold text-ink">Loranze AI</p>
+            <p className="m-0 text-[14px] font-semibold text-ink">Loranze Agent</p>
             <p className="m-0 flex items-center gap-1.5 text-[11.5px] text-muted"><span className={`size-1.5 rounded-full ${busy ? "bg-accent" : "bg-fresh"}`} />{busy ? "Researching…" : "Your Claude Code · web search"}</p>
           </div>
           {run && !asking && <button type="button" className="linkish text-[12px]" onClick={() => setAsking(true)} disabled={busy}>New search</button>}

@@ -346,14 +346,19 @@ def set(id, **props):
 
 # ---------- files ----------
 
-def open(path):
+def open(path, keep=False):
+    """Open a .blend. `keep`: if it's the file already open, leave it as it is (a restarted core reconnecting must
+    not throw away what's unsaved by loading it again from disk)."""
+    if keep and bpy.data.filepath and os.path.realpath(bpy.data.filepath) == os.path.realpath(path):
+        return {"file": bpy.data.filepath, "tagged": tag(), "kept": True}
     bpy.ops.wm.open_mainfile(filepath=path, load_ui=False)   # keep Loranze's window layout, not the file's
+    window.brand()
     return {"file": bpy.data.filepath, "tagged": tag()}
 
 
 def tidy_set():
     """A set's loose objects (straight in its scene, in no collection) go into its "Set" collection. Shots bring a
-    set in by its collections, so a loose object (Loranze AI building a tunnel, a sign, the lights) would be missing
+    set in by its collections, so a loose object (Loranze Agent building a tunnel, a sign, the lights) would be missing
     from every shot. Only for a set's own file (.../sets/<id>/item.blend). Returns how many it moved."""
     p = (bpy.data.filepath or "").replace("\\", "/")
     if "/sets/" not in p or not p.endswith("/item.blend"):
@@ -379,6 +384,7 @@ def save(path=None):
         bpy.ops.wm.save_as_mainfile(filepath=path)
     else:
         bpy.ops.wm.save_mainfile()
+    window.brand()
     return bpy.data.filepath
 
 

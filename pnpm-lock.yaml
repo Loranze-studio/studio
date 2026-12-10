@@ -33,9 +33,6 @@ importers:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
-      '@loranze/core':
-        specifier: workspace:*
-        version: link:../../packages/core
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(vite@8.3.8(@types/node@22.20.7)(jiti@2.7.0))
@@ -54,24 +51,6 @@ importers:
       vite:
         specifier: 8.3.8
         version: 8.3.8(@types/node@22.20.7)(jiti@2.7.0)
-
-  packages/agent: {}
-
-  packages/audio: {}
-
-  packages/blender: {}
-
-  packages/core:
-    dependencies:
-      '@loranze/agent':
-        specifier: workspace:*
-        version: link:../agent
-      '@loranze/audio':
-        specifier: workspace:*
-        version: link:../audio
-      '@loranze/blender':
-        specifier: workspace:*
-        version: link:../blender
 
 packages:
 

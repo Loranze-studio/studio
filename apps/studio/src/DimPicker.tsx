@@ -2,7 +2,7 @@
 // The new-video form's "Video dimension" (2D or 3D), as two cards with a little sprite each, so the choice reads at a glance:
 // 2D is a sheet of paper with a drawing that draws itself; 3D is a cube that turns in space.
 import { motion, SPRING } from "./motion.tsx";
-import type { Dim } from "@loranze/core/types";
+import type { Dim } from "./types.ts";
 
 const INK = "color-mix(in srgb, var(--ink) 80%, transparent)";
 

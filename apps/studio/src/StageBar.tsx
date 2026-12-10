@@ -1,6 +1,6 @@
 // The five stages of a video (docs/PIPELINE.md): their names, and what the open one still needs. The stages
 // themselves, with what each is doing, are Mission Control's rail (MissionControl.tsx).
-import type { Stage, StageState } from "@loranze/core/types";
+import type { Stage, StageState } from "./types.ts";
 
 export const STAGE_NAMES: Record<Stage, string> = { story: "Story", characters: "Characters", world: "World", animate: "Animate", studio: "Studio" };
 

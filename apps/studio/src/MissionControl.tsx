@@ -1,5 +1,5 @@
 // Mission Control: what is being made for a video, read only from the project folder's production/ record
-// (packages/core/src/production.ts) and the stage files, so it can never disagree with the work.
+// (blender/loranze_core/production.py) and the stage files, so it can never disagree with the work.
 // - PageBar: the bar across the top of every screen. Inside a stage: the way back to the Overview and the stage
 //   you're in, with its state (the Overview is where you move between stages).
 // - Overview: the project's home page (OpenMontage's board, the Loranze way): the stages, what's next, the script,
@@ -11,7 +11,7 @@ import { STAGE_NAMES } from "./StageBar.tsx";
 import { ThemeToggle } from "./theme.tsx";
 import { AnimatePresence, SPRING, Slider, Swap, motion } from "./motion.tsx";
 import { Activity, Connections, tokens, TypeCard, Usage } from "./MissionPages.tsx";
-import type { AnimateState, Production, RenderState, Stage, Story, ThemeMode, TypeReport, Work } from "@loranze/core/types";
+import type { AnimateState, Production, RenderState, Stage, Story, ThemeMode, TypeReport, Work } from "./types.ts";
 
 /** The production record of a project, read again whenever it (or a stage's files) changes. */
 export function useProduction(id: string | null) {
@@ -71,7 +71,7 @@ export function stageLooks(prod: Production): StageLook[] {
 const PETALS = ["#ff78c5", "#ffd05b", "#8fd06a", "#9bf1cd", "#bfe1fb", "#7458d0"];
 
 /** Loranze's mark: a six-petal flower in colourful petals on a sky-blue tile, its centre see-through, outlined in white.
- * `spin`: Loranze's loading sign: the flower turns inside the tile, the tile stays still (Loranze AI at work). */
+ * `spin`: Loranze's loading sign: the flower turns inside the tile, the tile stays still (Loranze Agent at work). */
 export function LogoMark({ size = 26, spin = false }: { size?: number; spin?: boolean }) {
   return (
     <svg className="brand-mark" width={size} height={size} style={{ width: size, height: size }} viewBox="0 0 40 40" aria-hidden="true">
@@ -90,7 +90,7 @@ export function LogoMark({ size = 26, spin = false }: { size?: number; spin?: bo
   );
 }
 
-/** Loranze AI is working: the logo with its flower turning. Use it wherever Loranze AI is busy. */
+/** Loranze Agent is working: the logo with its flower turning. Use it wherever Loranze Agent is busy. */
 export const LoranzeLoading = ({ size = 16 }: { size?: number }) => <LogoMark size={size} spin />;
 
 /** Loranze's mark and name. */
@@ -250,7 +250,7 @@ export function Overview({ id, title, prod, frame, onStage }: { id: string; titl
             <span className="kicker">Status</span>
             {prod.running.length ? <strong className="ov-live"><span className="live-dot" />Working</strong> : <strong>{next ? "Idle" : "Ready"}</strong>}
           </div>
-          <button className="ov-stat cursor-pointer text-left font-sans text-ink" onClick={() => setTab("usage")} title="What Loranze AI has used for this video so far (on the API, this is what it would cost)">
+          <button className="ov-stat cursor-pointer text-left font-sans text-ink" onClick={() => setTab("usage")} title="What Loranze Agent has used for this video so far (on the API, this is what it would cost)">
             <span className="kicker">AI spent</span>
             <strong>{money(prod.spent.ai_usd)}</strong>
           </button>

@@ -1,0 +1,14 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Loranze as one app, from a checkout: what Loranze.app's launcher does. Blender opens first (Loranze's own
+# Blender and preferences), and Loranze's core runs inside it. Closing the window quits it all.
+#   scripts/loranze-app            (LORANZE_BLENDER=/path/to/Blender to use another Blender)
+set -e
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+HOME_DIR=${LORANZE_HOME:-$HOME/Loranze}
+BLENDER=${LORANZE_BLENDER:-$HOME_DIR/.runtime/Blender.app/Contents/MacOS/Blender}
+[ -x "$BLENDER" ] || { echo "Loranze's Blender isn't installed at $BLENDER (run Loranze once, or set LORANZE_BLENDER)" >&2; exit 1; }
+export LORANZE_APP=1 LORANZE_ROOT="$ROOT"
+export BLENDER_USER_CONFIG=${BLENDER_USER_CONFIG:-$HOME_DIR/blender-config}
+exec "$BLENDER" --window-maximized --python-expr \
+  "import sys; sys.path.insert(0, '$ROOT/blender'); import loranze_bridge; loranze_bridge.register()"

@@ -13,15 +13,15 @@
   the set, props, helpers), changeable in the inspector and by the AI; the object list by role or as Blender's
   layers, copies folded; a timeline by character, with every kind of key (bones, face shapes, shown / hidden, colour,
   settings, material).
-- **Loranze AI:** the user's own Claude Code changes the shot through Loranze's tools, scoped to what was selected,
+- **Loranze Agent:** the user's own Claude Code changes the shot through Loranze's tools, scoped to what was selected,
   watched live in Blender's window, one undo per request (also one step in Blender's Ctrl+Z); it reads the whole
   picture (modifiers, materials, collections, world, the user's selection and view); a style brief per project
   (Toon Shorts first).
-- **Proof:** two Toon Shorts made end to end in Blender by Loranze AI ("The Old Pot"; part 1 of "The Prisoner Who
+- **Proof:** two Toon Shorts made end to end in Blender by Loranze Agent ("The Old Pot"; part 1 of "The Prisoner Who
   Tunneled Into a Bank").
 
 - **The flow, stage 1 (2026-12-02):** the five stages (Story → Characters → World → Animate → Studio, see
-  docs/PIPELINE.md) on a stage bar with ticks and "needs"; the Story stage: a conversation with Loranze AI (no
+  docs/PIPELINE.md) on a stage bar with ticks and "needs"; the Story stage: a conversation with Loranze Agent (no
   tools) about the topic, the audience, the catch and three hooks, writing the script and the shot cards onto a board
   that covers Blender's 3D view; the board editable by hand, with its own undo. Project format 2.
 

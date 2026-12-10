@@ -1,6 +1,6 @@
 // How a shot is built, for the studio: roles, parents and "families" (several copies of one thing: Steam_Puff_0…8,
 // food_apple_01.001…), shared by the object list and the timeline.
-import type { ManifestObject } from "@loranze/core/types";
+import type { ManifestObject } from "./types.ts";
 
 export const ROLES: [string, string][] = [
   ["character", "Characters"], ["set", "Set"], ["prop", "Props"], ["camera", "Cameras"], ["light", "Lights"], ["helper", "Helpers"],

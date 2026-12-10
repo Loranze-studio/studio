@@ -56,7 +56,7 @@ if spec.get("set"):
         dst.collections = list(src.collections)   # sorted out below: the ones the set's scene shows
         dst.worlds = list(src.worlds[:1])
         dst.scenes = list(src.scenes[:1])
-    # every collection the set's own scene shows at its top (Loranze AI may add its own beside "Set")
+    # every collection the set's own scene shows at its top (Loranze Agent may add its own beside "Set")
     tops = [c for c in (dst.scenes[0].collection.children if dst.scenes else dst.collections)]
     for col in tops:
         inst = bpy.data.objects.new(f"Set: {col.name}" if col.name != "Set" else "Set", None)

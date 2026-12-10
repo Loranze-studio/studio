@@ -11,7 +11,7 @@ import { api } from "./api.ts";
 import { onEvent } from "./events.ts";
 import { STAGE_NAMES } from "./StageBar.tsx";
 import { AnimatePresence, Collapse, motion, Slider, SPRING } from "./motion.tsx";
-import type { AiUsage, Check, Connections as ConnectionsT, LogName, LogTail, Production, ProductionEvent, Spent, Stage, TypeCheck, TypeReport } from "@loranze/core/types";
+import type { AiUsage, Check, Connections as ConnectionsT, LogName, LogTail, Production, ProductionEvent, Spent, Stage, TypeCheck, TypeReport } from "./types.ts";
 
 // ---------- shared bits ----------
 

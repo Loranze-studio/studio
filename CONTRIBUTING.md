@@ -7,7 +7,8 @@ Thanks for helping. A few rules keep Loranze easy to work on:
 3. **No reference media.** Never commit frames, clips or traces from other people's videos. A style is described in
    words and proven with our own renders.
 4. **Assets:** CC0, or your own work. Add a line to NOTICE.md for anything new.
-5. **Tests:** `pnpm typecheck` (strict TypeScript: the core and the studio) and `pnpm test` (the tests drive a real, hidden Blender).
+5. **Tests:** `pnpm typecheck` (strict TypeScript: the studio) and `pnpm test` (Python: the core, and the bridge in a
+   real, hidden Blender, found by `scripts/get_blender.py`).
 6. **No secrets.** Keys come from the user's keychain or environment, never from files in the repo.
 
 By contributing you agree your work is licensed GPL-3.0-or-later.

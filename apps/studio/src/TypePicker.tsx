@@ -3,7 +3,7 @@
 // means, drawn rather than listed: its rhythm of shots, who speaks, the word budget, the hero frames, where it waits for you.
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, SPRING, Swap } from "./motion.tsx";
-import type { Stage, VideoType } from "@loranze/core/types";
+import type { Stage, VideoType } from "./types.ts";
 
 const VOICE: Record<VideoType["voice"], { label: string; narrator: number }> = {
   narrator: { label: "The narrator leads", narrator: 0.8 },
