@@ -586,7 +586,8 @@ def render_scene(p, sc, engine="eevee", quality="draft", fresh=False):
 
 
 def _join_scene(p, sc, clips, out):
-    """The shots' clips (pictures only, same settings) joined without re-encoding, with the scene's voice mixed in."""
+    """The shots' clips (pictures only, same settings) joined without re-encoding, with the scene's voice and the
+    video's music mixed in the style's way (sound.py)."""
     from .render import _ffmpeg
     ff = _ffmpeg()
     if not ff:
@@ -597,12 +598,18 @@ def _join_scene(p, sc, clips, out):
     with open(lst, "w", encoding="utf-8") as f:
         f.write("\n".join("file '" + c.replace("'", "'\\''") + "'" for c in clips) + "\n")
     lines = [l for l in spec.get("lines") or [] if os.path.exists(l["file"])]
+    from .sound import mix_filter, mix_of, music_file, scene_offset
+    music = music_file(p)
     args = [ff, "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst]
     for l in lines:
         args += ["-i", l["file"]]
-    if lines:
-        mix = "".join(f"[{k + 1}:a]adelay={int(round(float(l['start']) * 1000))}:all=1[a{k}];" for k, l in enumerate(lines))
-        mix += "".join(f"[a{k}]" for k in range(len(lines))) + f"amix=inputs={len(lines)}:normalize=0,apad[aout]"   # silence after the last line: the pictures set the length
+    if music:
+        args += ["-i", music]
+    # the voice on top, the music (from where this scene starts in the video) dipping under it, the style's loudness;
+    # silence pads the end: the pictures set the length
+    mix = mix_filter([(k + 1, l["start"]) for k, l in enumerate(lines)], len(lines) + 1 if music else None, mix_of(p),
+                     music_offset=scene_offset(p, sc) if music else 0.0)
+    if mix:
         args += ["-filter_complex", mix, "-map", "0:v", "-map", "[aout]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest"]
     else:
         args += ["-c", "copy"]

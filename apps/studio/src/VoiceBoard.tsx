@@ -5,10 +5,30 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api.ts";
 import { onEvent } from "./events.ts";
 import { useRoughRead, type StoryTools } from "./StoryBoard.tsx";
-import type { Story, Voice, VoiceLine, VoiceState } from "./types.ts";
+import type { MusicState, Story, Voice, VoiceLine, VoiceState } from "./types.ts";
 
 const GAP = 0.25;   // the breath between lines (blender/loranze_core/voice.py)
 const lineUrl = (p: string, l: VoiceLine) => `/audio/${p}/${l.id}.mp3?v=${l.seconds}`;
+const musicUrl = (p: string, m: MusicState) => `/music/${p}.mp3?v=${encodeURIComponent(m.made?.at ?? "")}`;
+const MUSIC_UNDER_VOICE = 0.3;   // the storyboard player's music level (the render mixes by the style's numbers)
+/** A line as it's heard: delivery tags ([giggles]) aren't words. */
+const spoken = (t: string) => t.replace(/\[[^[\]]{1,40}\]/g, "").replace(/\s{2,}/g, " ").trim();
+
+/** The video's music: what's made, and making it (again). */
+function useMusic(id: string, setErr: (e: string) => void) {
+  const [music, setMusic] = useState<MusicState | null>(null);
+  const load = () => api.music(id).then(setMusic).catch((e) => setErr(e.message));
+  useEffect(() => {
+    load();
+    return onEvent((ev) => {
+      if (!("project" in ev) || ev.project !== id || ev.type !== "music") return;
+      load();
+      if (ev.phase === "error") setErr(ev.message ?? "The music couldn't be made.");
+    });
+  }, [id]);
+  const make = () => api.makeMusic(id).then(load).catch((e) => setErr(e.message));
+  return { music, make };
+}
 type Progress = { done: number; total: number };
 
 function useVoice(id: string) {
@@ -54,6 +74,7 @@ function useSample() {
 export function VoiceBoard({ id, story, save }: { id: string; story: Story; save: StoryTools["save"]; setErr?: StoryTools["setErr"] }) {
   const { state, voices, progress, err, setErr } = useVoice(id);
   const sample = useSample();
+  const { music, make: makeMusic } = useMusic(id, (e) => setErr(e));
   const [player, setPlayer] = useState(false);
   const rough = useRoughRead(story.storyboard);
   if (!state) return <div className="board"><p className="muted">{err ?? "Opening the voice…"}</p></div>;
@@ -82,7 +103,7 @@ export function VoiceBoard({ id, story, save }: { id: string; story: Story; save
         // the recorded voice against the video's length: past it by more than a breath, say so here, where it's fixable
         const target = story.brief.seconds ?? 0, voiced = state.seconds;
         if (!target || voiced <= target * 1.08) return null;
-        const words = story.storyboard.lines.reduce((n, l) => n + l.text.split(/\s+/).filter(Boolean).length, 0);
+        const words = story.storyboard.lines.reduce((n, l) => n + spoken(l.text).split(/\s+/).filter(Boolean).length, 0);
         const cut = Math.max(1, Math.round(words * (1 - target / voiced)));
         return (
           <div className="voice-long" role="status">
@@ -129,6 +150,20 @@ export function VoiceBoard({ id, story, save }: { id: string; story: Story; save
             {allRecorded && !progress && <span className="muted small">Change a line or a voice and only that is recorded again.</span>}
           </div>
 
+          <h3>The music</h3>
+          <div className="draft-row">
+            {music?.making
+              ? <span className="busy">Composing {Math.round(music.seconds)} s of music…</span>
+              : <button className="btn" disabled={!music?.configured || !music.seconds} onClick={makeMusic}
+                  title={music?.prompt ? `ElevenLabs composes it to this video's style and story, exactly as long as the video:\n\n${music.prompt}` : undefined}>
+                  {music?.file ? "Make the music again" : "Make the music"}</button>}
+            {music?.file && !music.making && <button className="btn ghost small-btn" onClick={() => sample.play("music", musicUrl(id, music))}>{sample.playing === "music" ? "■" : "▶"} Music</button>}
+            <span className="muted small">{music?.file
+              ? `Made${music.made ? ` for ${Math.round(music.made.seconds)} s` : ""}. It plays under the voice, dipping while anyone speaks.`
+              : music?.seconds ? `Composed to this style's vibe and the story's turns, ${Math.round(music.seconds)} s long (it uses ElevenLabs credits).`
+              : "Record the voice first: the music is made to the video's length."}</span>
+          </div>
+
           <h3>Lines</h3>
           <ol className="voice-lines">
             {state.lines.map((l) => (
@@ -144,7 +179,7 @@ export function VoiceBoard({ id, story, save }: { id: string; story: Story; save
           </ol>
         </>
       )}
-      {player && <Player id={id} story={story} lines={byId} onClose={() => setPlayer(false)} />}
+      {player && <Player id={id} story={story} lines={byId} music={music?.file ? musicUrl(id, music) : null} onClose={() => setPlayer(false)} />}
     </div>
   );
 }
@@ -153,7 +188,7 @@ export function VoiceBoard({ id, story, save }: { id: string; story: Story; save
  * The storyboard played through: each shot's card, its lines spoken in order with the words lit as they're said.
  * A shot with no recorded lines holds for its length.
  */
-function Player({ id, story, lines, onClose }: { id: string; story: Story; lines: Record<string, VoiceLine>; onClose: () => void }) {
+function Player({ id, story, lines, music, onClose }: { id: string; story: Story; lines: Record<string, VoiceLine>; music: string | null; onClose: () => void }) {
   const shots = useMemo(() => story.storyboard.scenes.flatMap((sc) => sc.shots.map((sh) => ({ ...sh, scene: sc.title || sc.id }))), [story]);
   const [at, setAt] = useState({ shot: 0, line: 0 });
   const [time, setTime] = useState(0);
@@ -176,6 +211,17 @@ function Player({ id, story, lines, onClose }: { id: string; story: Story; lines
     a.play().catch(() => { gap = setTimeout(next, 500); });
     return () => { a.pause(); clearTimeout(gap); };
   }, [at, paused]);
+  // the music under it all, from the start (it stops with the player)
+  const bed = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => {
+    if (!music) return;
+    const m = new Audio(music);
+    m.volume = MUSIC_UNDER_VOICE;
+    bed.current = m;
+    m.play().catch(() => undefined);
+    return () => m.pause();
+  }, [music]);
+  useEffect(() => { if (paused) bed.current?.pause(); else bed.current?.play().catch(() => undefined); }, [paused]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); if (e.key === " ") { e.preventDefault(); setPaused((p) => !p); } };
     addEventListener("keydown", k);

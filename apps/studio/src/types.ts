@@ -396,6 +396,16 @@ export interface VoiceState {
   recording: { done: number; total: number } | null;
 }
 
+/** The video's music, composed by ElevenLabs to the style's vibe (blender/loranze_core/sound.py). */
+export interface MusicState {
+  file: string | null;
+  made: { at: string; model: string; seconds: number; prompt: string } | null;
+  making: boolean;
+  configured: boolean;
+  seconds: number;
+  prompt: string;
+}
+
 export interface Voice {
   id: string;
   name: string;
@@ -776,6 +786,7 @@ export type ProjectEvent = { project: string } & (
   | { type: "voice"; voice: VoiceState | null }
   | { type: "voice-record"; phase: "start" | "line" | "done" | "error"; total: number; done?: number; line?: string;
       characters?: number; timed?: number; stopped?: boolean; message?: string }
+  | { type: "music"; phase: "start" | "done" | "error"; seconds?: number; took?: number; message?: string }
   | { type: "production" }   // production/ changed: Mission Control reads it again
 );
 

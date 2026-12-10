@@ -108,7 +108,8 @@ def read_voice(p):
     fallback = None
     if conf:
         try:
-            fallback = elevenlabs.default_voice()
+            from .sound import style_sound
+            fallback = elevenlabs.default_voice((style_sound(p).get("voice") or {}).get("prefer"))   # the style's kind of narrator
         except Exception:
             fallback = None
     who = list(dict.fromkeys(l["who"] for l in sb["lines"]))
@@ -163,6 +164,8 @@ def record_voice(p):
     emit({"type": "voice-record", "project": p, "phase": "start", "total": job["total"]})
 
     def work():
+        from .sound import voice_settings
+        model, settings = voice_settings(p)   # the style's voice: its model (delivery tags) and settings
         all_lines = read_story(p)["storyboard"]["lines"]
         characters = 0
         try:
@@ -174,7 +177,8 @@ def record_voice(p):
                 if not voice:
                     raise RuntimeError(f"no voice for {l['who']}")
                 r = elevenlabs.speak_line(l["text"], voice, before=all_lines[i - 1]["text"] if i > 0 else "",
-                                          after=all_lines[i + 1]["text"] if 0 <= i < len(all_lines) - 1 else "")
+                                          after=all_lines[i + 1]["text"] if 0 <= i < len(all_lines) - 1 else "",
+                                          model=model, settings=settings)
                 f = line_file(p, l["id"])
                 os.makedirs(os.path.dirname(f), exist_ok=True)
                 with open(f, "wb") as fh:

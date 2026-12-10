@@ -229,6 +229,20 @@ def _voice_stop(m, b):
     return voice.stop_recording(m[0])
 
 
+# ---- the music: composed to the style's vibe and the story, exactly the video's length ----
+from . import sound as sound_  # noqa: E402
+
+
+@route("GET", r"/api/projects/([a-z0-9-]+)/music")
+def _music(m, q):
+    return sound_.read_music(m[0])
+
+
+@route("POST", r"/api/projects/([a-z0-9-]+)/music")
+def _music_make(m, b):
+    return sound_.make_music(m[0], b.get("seconds"))
+
+
 # ---- Blender's window: what's open, the stage, light or dark ----
 from . import animate, characters, connections, render, sets, shots  # noqa: E402
 from .server import files  # noqa: E402
@@ -522,6 +536,12 @@ def _up(f, n):
 @files(rf"/audio/{P}/{S}\.mp3")
 def _audio(m):
     return voice.line_file(*m), projects.project_path(m[0])
+
+
+@files(rf"/music/{P}\.mp3")
+def _music_file(m):
+    f = sound_.music_file(m[0])
+    return (f, projects.project_path(m[0])) if f else None
 
 
 @files(rf"/thumbs/{P}/{S}\.png")
