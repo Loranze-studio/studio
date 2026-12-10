@@ -163,6 +163,11 @@ const FRAMING = `Framing and light (check every one with look before you finish;
   shoulders, never cut by the frame edge. A close-up on hands or an object still keeps the face of whoever acts in
   frame (go wider or lower).
 - With two characters, both read: neither is mostly off the edge of the frame or hidden behind the other.
+- The card's action reads in the frame: the object it's about (the lock, the chest, the screen) is in frame when it
+  matters, and the action happens to it as written (a lock "snapped shut on the chest" is on the chest, not held).
+  Render the key frame and say plainly, in one line per beat, what the picture shows; if it isn't the card, fix it.
+- Faces read at phone size: the face marks sit on the front of the head toward the lens (the style's cheat), big
+  enough for the card's emotion ("eyes huge" means visibly big eyes).
 - The characters read clearly against the set: if they look dark or muddy (clothes merging into the background),
   add a soft fill light for this shot only (an area light near the camera aimed at them, named "Shot fill"), or move
   them into the light. Don't change the set itself.`;
@@ -190,7 +195,7 @@ export async function animateShot(p: string, id: string, { ask = "" }: { ask?: s
     typed,
     ask ? `The user adds: ${ask}` : "",
   ].filter(Boolean).join("\n\n");
-  const r = await aiStart(p, id, { message });
+  const r = await aiStart(p, id, { message, label: ask ? `Act it out. ${ask}` : "Act it out from its card and the voice" });
   tellAnimate(p, { phase: "animating", shot: id });
   return r;
 }

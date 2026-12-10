@@ -121,9 +121,43 @@ export async function buildSet(p: string, as: string, { ask = "" }: { ask?: stri
     `Frame the camera on the place's most telling view (${readProject(p).frame ?? "the project's"} frame). Finish with a look through the camera.`,
     ask ? `The user adds: ${ask}` : "",
   ].filter(Boolean).join("\n\n");
-  const r = await aiStart(p, setSlot(as), { message });
+  const r = await aiStart(p, setSlot(as), { message, label: ask ? `Build ${x.name}. ${ask}` : `Build ${x.name}` });
   tellSets(p, { phase: "building", as });
   return r;
+}
+
+/** One AI turn on a set has ended (done or stopped/failed). */
+const turnEnded = (p: string, as: string) => new Promise<boolean>((resolve) => {
+  const stop = followAll((e) => {
+    if (e.type !== "ai" || e.project !== p || e.shot !== setSlot(as) || (e.phase !== "done" && e.phase !== "error")) return;
+    stop();
+    resolve(e.phase === "done");
+  });
+});
+const buildingAll = new Set<string>();
+/**
+ * "Build them all": every place the story has that isn't built yet, one after the other (one Blender, one AI turn at
+ * a time), each exactly as its own Build button would. Stops at the first that fails or is stopped.
+ */
+export function buildAllSets(p: string) {
+  if (buildingAll.has(p)) return { queued: [] as string[] };
+  const todo = readSets(p).sets.filter((x) => !x.item?.thumb).map((x) => x.id);
+  if (!todo.length) return { queued: todo };
+  buildingAll.add(p);
+  (async () => {
+    try {
+      for (const as of todo) {
+        const ended = turnEnded(p, as);
+        await buildSet(p, as);
+        if (!(await ended)) break;
+      }
+    } catch (e) {
+      console.error(`Loranze: building all the sets stopped: ${(e as Error).message}`);
+    } finally {
+      buildingAll.delete(p);
+    }
+  })();
+  return { queued: todo };
 }
 
 /** "Just this video": a copy of the set in the project; the library's and the other videos' stay as they were. */
@@ -160,6 +194,7 @@ followAll(async (event) => {
   if (event.type !== "ai" || !String(event.shot).startsWith(`${KIND}--`) || (event.phase !== "done" && event.phase !== "error")) return;
   const ev = event as AiEvent;
   const as = ev.shot.slice(KIND.length + 2);
+  if (ev.phase === "done") tellSets(ev.project, { phase: "picturing", as });   // built: say so now, the picture follows
   try {
     await preview(ev.project, ev.shot, { size: 540 });
     const use = useOf(ev.project, KIND, as);

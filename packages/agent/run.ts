@@ -44,10 +44,29 @@ export function prepareBlenderMcp(): Promise<boolean> {
   });
 }
 
+/**
+ * What a piece of Blender code does, in a few words: its first comment if it has one ("# Wat walks to the chest"),
+ * else a guess from what it calls; "Working in Blender" when it can't tell.
+ */
+export function blenderStep(code: string): string {
+  const said = /^[ \t]*#[ \t]*([A-Za-z][^\n]{3,})$/m.exec(code)?.[1]?.trim().replace(/[-=#:.\s]+$/, "");
+  if (said && !/^(-\*-|!|noqa|type:|pylint)/.test(said)) return said.length > 70 ? `${said.slice(0, 69)}…` : said[0]!.toUpperCase() + said.slice(1);
+  const guess: [RegExp, string][] = [
+    [/\.tour\(|camera.*(keyframe|location)|lens\s*=/i, "Moving the camera"],
+    [/\.walk\(|\.reach\(|\.gesture|\.pose\(/, "Acting the characters"],
+    [/face|mouth|blink|eyes?\b/i, "Animating faces"],
+    [/render\.(render|filepath)|\.look\(/, "Looking at the shot"],
+    [/light|world\.node|sun\b/i, "Lighting the shot"],
+    [/keyframe_insert|fcurve|animation_data/, "Setting keyframes"],
+    [/primitive_|bmesh|modifiers\.new|materials\.new/, "Building something"],
+  ];
+  return guess.find(([re]) => re.test(code))?.[1] ?? "Working in Blender";
+}
+
 /** Steps in plain words, for the screen (BlenderMCP's tools). */
 type ToolInput = { query?: string; url?: string; [k: string]: unknown };
 const SAY: Record<string, (a: ToolInput) => string> = {
-  get_scene_info: () => "Reading the scene", look: () => "Looking at the shot", execute_blender_code: () => "Working in Blender",
+  get_scene_info: () => "Reading the scene", look: () => "Looking at the shot", execute_blender_code: (a) => blenderStep(String(a.code ?? "")),
   search_assets: (a) => `Looking for ${a.query ?? "assets"}`, import_asset: () => "Bringing in an asset", generate_3d: () => "Making a 3D model",
   generate_image: () => "Making an image", generate_video: () => "Making a video", generate_gaussian_world: () => "Making a world",
   get_addon_status: () => "Checking Blender",

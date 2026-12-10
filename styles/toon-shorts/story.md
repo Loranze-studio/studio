@@ -16,8 +16,9 @@ Vertical 9:16 shorts, about 55-70 s, a narrator plus big-headed cartoon characte
 - **Places are few and specific.** Two to four sets across the whole video, each rich, real, bright and busy (a
   theme park, a bank vault, a bridge), with things moving in them and people in the background. Reuse a place rather
   than add one.
-- **A new picture every 1.5-3 s.** About 18-24 shots for 60 s, and inside a shot the camera cuts to a new angle
-  (a close-up on the reaction, a low hero angle) so the picture keeps changing.
+- **A new picture every 1.5-3 s, from the camera, not cuts.** About 18-24 shots for 60 s. Put the scene's events in
+  one place, all happening at once, and let the camera whip-pan from one to the next (the scanner, the screen, the
+  scientist), rather than cutting between them; a cut is for a real jump in place or time.
 - **Camera notes in the style's terms:** wide establishing, medium (knees up), close-up on the face or on the object
   that matters, insert, overhead, POV; and how it moves (push-in, orbit, crane, glide, low angle for the hero
   moment). The camera never holds still.

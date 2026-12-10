@@ -60,7 +60,8 @@ describe("the voice", () => {
   it("knows what needs recording, and who speaks with which voice", async () => {
     const v = await readVoice(p);
     assert.equal(v.configured, true);
-    assert.deepEqual(v.cast, { narrator: "XrExE9yKIg1WjnnlVkGX", pip: "XrExE9yKIg1WjnnlVkGX" });   // the explainer narrator, by default
+    // the narrator gets the account's narrator voice; every other speaker a different voice of their own
+    assert.deepEqual(v.cast, { narrator: "XrExE9yKIg1WjnnlVkGX", pip: "pip-voice" });
     assert.equal(v.toRecord, 3);
     assert.equal(v.characters, "Stuck in a bank.".length + "Oops.".length + "Very stuck.".length);
   });

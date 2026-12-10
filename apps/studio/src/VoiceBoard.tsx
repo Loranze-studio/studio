@@ -78,6 +78,21 @@ export function VoiceBoard({ id, story, save }: { id: string; story: Story; save
           title={allRecorded ? "The story is done: on to the characters" : "The voice is optional: record it now or any time later (it's here in the Story stage)"}>
           {allRecorded ? "Next: Characters →" : "Skip for now: Characters →"}</button>
       </header>
+      {(() => {
+        // the recorded voice against the video's length: past it by more than a breath, say so here, where it's fixable
+        const target = story.brief.seconds ?? 0, voiced = state.seconds;
+        if (!target || voiced <= target * 1.08) return null;
+        const words = story.storyboard.lines.reduce((n, l) => n + l.text.split(/\s+/).filter(Boolean).length, 0);
+        const cut = Math.max(1, Math.round(words * (1 - target / voiced)));
+        return (
+          <div className="voice-long" role="status">
+            <span><strong>The voice runs {voiced} s; the video is meant to be {target} s.</strong> This voice reads slower than
+              the script was timed for. Cut about {cut} words, or choose a quicker voice above.</span>
+            <button className="btn ghost" onClick={() => api.storyAi(id, `Tighter: the recorded voice runs ${voiced} s but the video is ${target} s. Cut about ${cut} words from the script so it fits ${target} s, keeping the hook, the facts and the ending.`).catch((e) => setErr(e.message))}>
+              ✦ Make it fit {target} s</button>
+          </div>
+        );
+      })()}
       {!allRecorded && state.lines.length > 0 && <p className="muted small">The voice is optional. You can go on without it and record it any time later, from Story → The voice.</p>}
       {err && <p className="danger banner" onClick={() => setErr(null)}>{err}</p>}
       {!state.configured && <p className="muted banner">No ElevenLabs key yet, so the real voices can't be recorded. <strong>▶ Rough read</strong> narrates the script with the Mac's own voices meanwhile. For the real ones, add <code>ELEVENLABS_API_KEY=…</code> to <code>~/Loranze/.env</code>.</p>}

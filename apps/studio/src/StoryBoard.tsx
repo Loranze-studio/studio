@@ -72,9 +72,10 @@ function SoundStrip({ sb, onShot }: { sb: Story["storyboard"]; onShot: (id: stri
   const placed = shots.map(({ sh, si }) => { const at = t; t += sh.seconds; return { sh, si, at }; });
   const total = Math.max(1, t);
   const pct = (x: number) => `${(x / total) * 100}%`;
+  const said = new Set<string>();
   const voice = placed.flatMap(({ sh, at }) => {
     let k = at;
-    return sh.lines.map((lid) => { const l = lines[lid]; if (!l) return null; const d = sayingSecs(l.text); const out = { l, at: k, d }; k += d; return out; }).filter(Boolean) as { l: Line; at: number; d: number }[];
+    return sh.lines.map((lid) => { const l = lines[lid]; if (!l || said.has(lid)) return null; said.add(lid); const d = sayingSecs(l.text); const out = { l, at: k, d }; k += d; return out; }).filter(Boolean) as { l: Line; at: number; d: number }[];
   });
   const music = placed.filter(({ sh }) => /music|drum|beat|score|song|sting|swell/i.test(sh.sound ?? ""));
   const ticks = Array.from({ length: Math.floor(total / 5) + 1 }, (_, i) => i * 5);
@@ -204,8 +205,10 @@ function HookVersions({ id, story, frame, onPick }: { id: string; story: Story; 
 }
 
 /** One storyboard panel: the sketch, then what happens, the camera, the words and the sound. */
-function Panel({ sh, n, hook, frame, names, lines, all, onSave, onMove, onRemove, saying }: {
+function Panel({ sh, n, hook, frame, names, lines, all, onSave, onMove, onRemove, saying, firstOf }: {
   sh: StoryShot; n: number; hook: boolean; saying?: string | null; frame?: string; names: Record<string, string>; lines: Record<string, Line>; all: string[];
+  /** the shot each line starts in: a line running on into this shot is shown once, where it starts */
+  firstOf?: Record<string, string>;
   onSave: (sh: StoryShot) => void; onMove: (by: number) => void; onRemove: () => void;
 }) {
   const drawn = !!sh.sketch?.length;
@@ -228,7 +231,9 @@ function Panel({ sh, n, hook, frame, names, lines, all, onSave, onMove, onRemove
         <span title="Camera" aria-hidden="true">🎥</span>
         <Field value={sh.camera} placeholder="Camera" className={`${ed} text-[11.5px] text-ink-soft`} onSave={(v) => onSave({ ...sh, camera: v })} />
       </div>
-      {sh.lines.map((lid) => lines[lid] && (
+      {sh.lines.map((lid) => lines[lid] && firstOf?.[lid] && firstOf[lid] !== sh.id ? (
+        <p key={lid} className="m-0 px-2 py-1 text-[11.5px] text-muted italic" title={`“${lines[lid]!.text}”`}>…{lines[lid]!.who} goes on</p>
+      ) : lines[lid] && (
         <p key={lid} className={`m-0 rounded-lg px-2 py-1 text-[12.5px] leading-snug text-ink transition-shadow ${saying === lid ? "ring-2 ring-accent" : ""}`} style={{ background: `color-mix(in srgb, ${voiceOf(lines[lid]!.who, all)} 12%, transparent)` }}>
           <span className="text-[10.5px] font-bold tracking-wide uppercase" style={{ color: voiceOf(lines[lid]!.who, all) }}>{lines[lid]!.who}</span> “{lines[lid]!.text}”
         </p>
@@ -263,6 +268,8 @@ export function StoryBoard({ id, title, frame }: { id: string; title: string; fr
   if (story.brief.step === "voice") return <VoiceBoard id={id} story={story} save={save} setErr={setErr} />;
   const { brief, storyboard: sb } = story;
   const lines: Record<string, Line> = Object.fromEntries(sb.lines.map((l) => [l.id, l]));
+  const firstOf: Record<string, string> = {};
+  for (const sh of sb.scenes.flatMap((sc) => sc.shots)) for (const lid of sh.lines) firstOf[lid] ??= sh.id;
   const names: Record<string, string> = Object.fromEntries(sb.cast.map((c) => [c.id, c.name]));
   const whos = [...new Set(sb.lines.map((l) => l.who).filter((w) => !/narrat/i.test(w)))];
   const allShots = sb.scenes.flatMap((s) => s.shots);
@@ -379,7 +386,7 @@ export function StoryBoard({ id, title, frame }: { id: string; title: string; fr
             <ul className={`m-0 grid list-none gap-3 p-0 ${frameRatio(frame) < 1 ? "grid-cols-[repeat(auto-fill,minmax(190px,1fr))]" : "grid-cols-[repeat(auto-fill,minmax(260px,1fr))]"}`}>
               <AnimatePresence initial={false}>
               {sc.shots.map((sh, k) => { n++; return (
-                <Panel key={sh.id} sh={sh} n={n} hook={i === 0 && k === 0} frame={frame} saying={rough.at?.shot === sh.id ? rough.at.line : null} names={names} lines={lines} all={whos}
+                <Panel key={sh.id} sh={sh} n={n} hook={i === 0 && k === 0} frame={frame} saying={rough.at?.shot === sh.id ? rough.at.line : null} names={names} lines={lines} all={whos} firstOf={firstOf}
                   onSave={(x) => setShot(i, k, x)} onMove={(by) => moveShot(i, k, by)} onRemove={() => setScene(i, { ...sc, shots: sc.shots.filter((_, j) => j !== k) })} />
               ); })}
               </AnimatePresence>

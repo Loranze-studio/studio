@@ -26,7 +26,7 @@ spec: { "id", "name", "height": 1.0 (0.8-1.2), "build": "slim"|"regular"|"round"
         "shirt": {"colour": "#f2551e", "collar": "#ffffff" (optional), "sleeves": "short"|"long",
                   "details": ["buttons", "pocket", "tie", "stripe", "nametag"]},
         "lower": {"kind": "shorts"|"trousers"|"skirt", "colour": "#2b3a55"},
-        "extras": ["glasses", "moustache", "cap"], "extra_colour": "#c0392b" (the cap),
+        "extras": ["glasses", "moustache", "cap" | "helmet"], "extra_colour": "#c0392b" (the cap, or the helmet's plume),
         "face": {"eyes": "dots", "brows": "flat", "mouth": "smirk"}, "pose": "hips" }
 """
 import json
@@ -1340,11 +1340,45 @@ def build(spec):
         bs = _quad((r * 0.2, z0 + r * 0.02), (r * 0.9, z0 + r * 0.04), (r * 1.34, z0 - r * 0.04), 12)
         _mesh("Hat.Brim.Stitch", _dashes(bs, 6 * u, 5 * u, 2.6 * u, closed=False), yh - STEP * 1.65, cap_stitch, head)
 
+    if "helmet" in extras:
+        # a knight's open helmet (a bascinet): a steel dome above the brows (the brows still act), a gold rim, a ridge
+        # and rivets that turn with the head (HatFront), and a plume in the extra colour that always trails behind
+        # (Helm.Plume, mirrored by the kit's view rig to the back of the head, whichever way the face looks)
+        steel = _mat(pre + "Steel", _hex("#9aa4ae", "#9aa4ae"), shade="cloth", surface={"gloss": 0.7, "metal": 0.85, "roughness": 0.3})
+        trim = _mat(pre + "HelmTrim", _hex("#d9a63a", "#d9a63a"), surface={"gloss": 0.6, "metal": 0.9, "roughness": 0.35})
+        shine = _mat(pre + "SteelShine", _hex("#eef3f7", "#eef3f7"))
+        z0 = r * 0.42
+        a0 = math.asin(z0 / (r * 1.1))
+        _shape("Helm", _ellipse(0, 0, r * 1.1, r * 1.12, 48, a0, math.pi - a0), yh - STEP * 1.5, steel, head, w=13 * u * 1.6)
+        _mesh("Helm.Rim", [("raw", *_stroke([(-r * 1.1, z0 + r * 0.04), (0, z0 + r * 0.08), (r * 1.1, z0 + r * 0.04)], r * 0.12))], yh - STEP * 1.7, trim, head)
+        hat_front = _empty(f"{name}.HatFront", (0, 0, 0), head)
+        _mesh("Helm.Ridge", [("raw", *_stroke([(0, z0 + r * 0.1), (0, r * 1.1)], r * 0.07))], yh - STEP * 1.72, trim, hat_front)
+        _mesh("Helm.Rivets", [("poly", _ellipse(x * r, z0 + r * 0.05, r * 0.035, r * 0.035, 10)) for x in (-0.75, -0.4, 0.4, 0.75)], yh - STEP * 1.8, steel, hat_front)
+        _mesh("Helm.Shine", [("poly", _ellipse(-r * 0.45, r * 0.8, r * 0.22, r * 0.07, 20))], yh - STEP * 1.75, shine, head)
+        plume_root = _empty(f"{name}.HelmPlume", (0, 0, 0), head)
+        for i, (w, dz) in enumerate(((0.34, 0.0), (0.26, 0.1), (0.18, 0.18))):   # drawn trailing to -X (behind a face turned to +X)
+            pts = _quad((0, r * 1.08), (-r * (0.7 + 0.1 * i), r * (1.75 - dz)), (-r * (1.55 - 0.15 * i), r * (0.9 - dz)), 14)
+            _mesh(f"Helm.Plume{i}", [("raw", *_stroke(pts, r * w))], yh - STEP * (0.8 - i * 0.05), _M["extra_shade"], plume_root)
+            _mesh(f"Helm.Plume{i}_ink", [("raw", *_stroke(pts, r * w + INK * 1.2))], yh - STEP * (0.8 - i * 0.05) + STEP / 3, _M["ink"], plume_root).visible_shadow = False
+
     _make_hoses()
     _record_forms(root, body, head, r, B(0, ZC)[1], bw * u, H2 * u)
     root["loranze_face"] = f"{show['Eyes']},{show['Brows']},{show['Mouth']}"
     set_pose(root, spec.get("pose", "hips"))
+    if spec.get("form", "3d") != "card":   # the drawing becomes a real 3D body that still reads as the drawing
+        _body3d().volumize(root)
     return root
+
+
+def _body3d():
+    import importlib.util, sys
+    m = sys.modules.get("loranze_body3d")
+    if m is None:
+        s = importlib.util.spec_from_file_location("loranze_body3d", os.path.join(os.path.dirname(os.path.abspath(__file__)), "body3d.py"))
+        m = importlib.util.module_from_spec(s)
+        sys.modules["loranze_body3d"] = m
+        s.loader.exec_module(m)
+    return m
 
 
 def _root(character):

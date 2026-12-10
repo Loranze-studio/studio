@@ -103,7 +103,20 @@ def _fcurves(ob):
         return list(cb.fcurves) if cb else []
 
 
-def _fc(ob, path, index=0):
+def _remap(ob, path, index):
+    """A 3D body (body3d.volumize) turns some joints about a different axis than the drawing did: the kit keys
+    "rotation_euler[1]" (the turn in the drawing's plane) for a lean, a step, a knee; on a body those are forwards and
+    back (about X). Returns (index, factor) for the real channel."""
+    if path == "rotation_euler" and index == 1:
+        f = ob.get("toon_xaxis") if hasattr(ob, "get") else None
+        if f:
+            return 0, float(f)
+    return index, 1.0
+
+
+def _fc(ob, path, index=0, remap=True):
+    if remap:
+        index, _ = _remap(ob, path, index)
     for fc in _fcurves(ob):
         if fc.data_path == path and fc.array_index == index:
             return fc
@@ -119,14 +132,24 @@ def value(ob, path, frame, index=None):
     idx = range(len(cur)) if index is None else [index]
     out = []
     for i in idx:
-        fc = _fc(ob, path, i)
-        out.append(fc.evaluate(frame) if fc else cur[i])
+        j, f = _remap(ob, path, i) if index is not None else (i, 1.0)
+        fc = _fc(ob, path, j, remap=False)
+        out.append((fc.evaluate(frame) if fc else cur[j]) / f)
     return out if index is None else out[0]
 
 
 def _key(ob, path, frame, val, index=-1, interp="BEZIER", easing=None):
     """Set and key a property at a frame; `interp` sets that key's interpolation (to the next key). Always set:
     Blender gives a new key the previous key's interpolation, so a key after a cut would step too."""
+    if index != -1:
+        index, f = _remap(ob, path, index)
+        if f != 1.0:
+            val = val * f
+    if path == "rotation_euler" and index == 1 and hasattr(ob, "get") and ob.get("toon_arm"):
+        # a body's raised arm comes forwards, not out flat to the side: the higher it lifts, the more it swings round
+        # in front (a wave, a point, a cheer read from the front and the side); reach() overrides it with its own solve
+        sg = float(ob["toon_arm"])
+        _key(ob, path, frame, -sg * max(0.0, min(0.95, (abs(val) - 0.35) * 0.75)), index=2, interp=interp, easing=easing)
     if index == -1:
         if hasattr(getattr(ob, path), "__len__"):
             setattr(ob, path, val)
@@ -327,7 +350,7 @@ def _rest_pose(c, frame, joints):
     for j in joints:
         o = part(c, j)
         if o is not None and _fc(o, "rotation_euler", 1) is None:
-            _key(o, "rotation_euler", frame, o.rotation_euler[1], index=1)
+            _key(o, "rotation_euler", frame, value(o, "rotation_euler", frame, 1), index=1)
 
 
 def squash(c, frame, amount=0.12):
@@ -451,6 +474,11 @@ def away(c, frame, on=True):
     """Turn the back to the camera (a pop, like a card flipped round), or back to the front (on=False): from behind
     you see the back of the head (all hair; a bald head stays plain), no face and no front of the clothes."""
     c = _ch(c)
+    if c.get("toon_3d"):   # a body really turns its back
+        fc = next((f for f in _fcurves(c) if f.data_path == '["toon_heading"]'), None)
+        h = fc.evaluate(frame) if fc else c.get("toon_heading", 0.0)
+        face_to(c, frame, math.degrees(h + (math.pi if on else -math.pi)), snap=3)
+        return
     backs = [o for o in c.children_recursive if _base(o.name).split(".")[0].startswith("Back_")]
     for o in backs:
         for p in ("hide_render", "hide_viewport"):
@@ -546,8 +574,11 @@ def flip(c, frame, facing="left"):
 
 def walk(c, start, end, to, step=0.3):
     """Walk to `to` ((x, y) on the ground) between two frames: the bouncy cartoon walk (legs scissor, arms swing,
-    the body bobs on every step)."""
+    the body bobs on every step). A 3D body walks where it goes, its legs stepping with the ground it covers, and only
+    when its path is clear (see _walk3d): it returns the frame it really arrives."""
     c = _ch(c)
+    if c.get("toon_3d"):
+        return _walk3d(c, start, end, to)
     p0 = Vector(value(c, "location", start))
     p1 = Vector((to[0], to[1], p0.z))
     if (p1 - p0).length > 0.05:
@@ -580,6 +611,146 @@ def walk(c, start, end, to, step=0.3):
     b = part(c, "Body")
     if b:
         _key(b, "location", end, _rest(b, "location", 2, "loranze_rest_z"), index=2)
+
+
+BODY_R = 0.34       # a character's footprint (metres, at scale 1): no one walks through it
+CLEAR = 0.12        # the gap kept between bodies, and between a body and a mount or vehicle
+
+
+def _footprints(frame, skip=None):
+    """Who and what takes up ground at a frame: [(kind, name, centre or obb, radius)]. Characters are circles; a mount
+    or vehicle (loranze_role "mount"/"vehicle", or an armature with meshes, like the horse) a box from its mesh."""
+    sc = scene()
+    if sc.frame_current != frame:
+        sc.frame_set(frame)
+    dg = bpy.context.evaluated_depsgraph_get()
+    out = []
+    for c in characters():
+        if c is skip:
+            continue
+        p = c.matrix_world.translation
+        out.append(("character", c.name, Vector((p.x, p.y)), BODY_R * c.matrix_world.to_scale().x))
+    for o in scene().objects:
+        if o.get("loranze_role") not in ("mount", "vehicle"):
+            continue
+        ms = [m for m in o.children_recursive if m.type == "MESH" and not m.hide_render] or ([o] if o.type == "MESH" else [])
+        if not ms:
+            continue
+        big = max(ms, key=lambda m: len(m.data.vertices))
+        e = big.evaluated_get(dg)
+        bb = [Vector(v) for v in e.bound_box]
+        out.append(("mount", o.name, (big.matrix_world.copy(), min(v.x for v in bb), max(v.x for v in bb), min(v.y for v in bb), max(v.y for v in bb)), 0.0))
+    return out
+
+
+def _gap(p, fp):
+    """How far a point is from a footprint's edge (negative: inside)."""
+    kind, _, shape, r = fp
+    if kind == "character":
+        return (p - shape).length - r
+    mw, x0, x1, y0, y1 = shape
+    q = mw.inverted() @ Vector((p.x, p.y, mw.translation.z))
+    cl = Vector((min(max(q.x, x0), x1), min(max(q.y, y0), y1), q.z))
+    w = mw @ cl
+    inside = x0 <= q.x <= x1 and y0 <= q.y <= y1
+    dd = (Vector((w.x, w.y)) - p).length
+    return -dd if inside else dd
+
+
+def _walk_path(p0, p1, n):
+    """Where a walk is on each of its frames (eased in and out, as the keys are)."""
+    out = []
+    for i in range(n + 1):
+        s = i / max(1, n)
+        s = s * s * (3 - 2 * s)
+        out.append(p0.lerp(p1, s))
+    return out
+
+
+def _walk3d(c, start, end, to, stride=0.62):
+    """A 3D body's walk. The rule: nobody walks through anybody or anything that moves (another character, a horse, a
+    cart): the walk is checked frame by frame against where they will be, and waits (up to 3 s) until the way is
+    clear, keeping its pace. Returns the frame it arrives (scenes key what follows from it)."""
+    sc = scene()
+    p0 = Vector(value(c, "location", start))
+    p1 = Vector((to[0], to[1], p0.z))
+    n = max(2, end - start)
+    path = _walk_path(Vector((p0.x, p0.y)), Vector((p1.x, p1.y)), n)
+    r = BODY_R * c.matrix_world.to_scale().x
+    keep = sc.frame_current
+    wait = 0
+    for wait in range(0, int(3 * fps()) + 1, 2):
+        ok = True
+        for i in range(2, n + 1, 2):   # (its first steps may start beside someone: a handover, a talk)
+            for fp in _footprints(start + wait + i, skip=c):
+                if _gap(path[i], fp) < r + CLEAR and _gap(path[i], fp) < _gap(path[0], fp) - 0.02:
+                    ok = False
+                    break
+            if not ok:
+                break
+        if ok:
+            break
+    else:
+        print(f"[toon] walk: {c.name}'s way to {tuple(round(v, 2) for v in to)} stays blocked: move it, or move them")
+    sc.frame_set(keep)
+    if wait:
+        print(f"[toon] walk: {c.name} waits {wait / fps():.2f} s for the way to clear (arrives at frame {end + wait})")
+    s, e = start + wait, end + wait
+    if (p1 - p0).length > 0.05:
+        face_to(c, s + 3, (p1.x, p1.y), snap=6)
+    _key(c, "location", s, p0)
+    _key(c, "location", e, p1)
+    # the legs and arms from the ground covered: a step every `stride` metres, the knees bending through the swing,
+    # the arms swinging against the legs; nothing moves when it stands
+    legs = {sd: (part(c, f"Leg.{sd}"), part(c, f"Shin.{sd}"), part(c, f"Arm.{sd}")) for sd in ("L", "R")}
+    dist, prev = 0.0, Vector(value(c, "location", s))
+    b = part(c, "Body")
+    z0 = _rest(b, "location", 2, "loranze_rest_z") if b else 0.0
+    for f in range(s - 1, e + 2):
+        p = Vector(value(c, "location", f))
+        step = (p - prev).length
+        dist += step
+        prev = p
+        amp = min(1.0, step * fps() / 1.1) if s <= f <= e else 0.0
+        ph = dist / stride * math.pi
+        for sd, sg in (("L", 1), ("R", -1)):
+            leg, shin, arm = legs[sd]
+            sw = sg * math.sin(ph)
+            if leg:
+                _key(leg, "rotation_euler", f, -0.45 * amp * sw, index=0, interp="LINEAR")
+            if shin:
+                _key(shin, "rotation_euler", f, 0.75 * amp * max(0.0, math.cos(ph) * sg), index=0, interp="LINEAR")
+            if arm:
+                _key(arm, "rotation_euler", f, 0.3 * amp * sw, index=0, interp="LINEAR")
+        if b:
+            _key(b, "location", f, z0 + 0.04 * amp * abs(math.sin(ph)), index=2, interp="LINEAR")
+    return e
+
+
+def overlaps(start=None, end=None, every=2):
+    """The rule check: frames where a character goes into another character or a mount (gap under 0). Run it before
+    rendering; fix any it finds (move someone, time the walk, path around). Returns [(frame, who, what, gap)]."""
+    sc = scene()
+    start, end = start or sc.frame_start, end or sc.frame_end
+    keep, found = sc.frame_current, []
+    for f in range(start, end + 1, every):
+        fps_ = _footprints(f)
+        for c in characters():
+            if c.constraints.get("Toon.Ride") or c.get("toon_riding"):
+                continue
+            p = c.matrix_world.translation
+            p = Vector((p.x, p.y))
+            r = BODY_R * c.matrix_world.to_scale().x
+            for fp in fps_:
+                if fp[1] == c.name:
+                    continue
+                g = _gap(p, fp) - r
+                if g < 0:
+                    found.append((f, c.name, fp[1], round(g, 2)))
+    sc.frame_set(keep)
+    for f, a, b, g in found[:20]:
+        print(f"[toon] overlap: frame {f}: {a} is {-g:.2f} m into {b}")
+    return found
 
 
 def hold(c, prop, hand="R", offset=(0, -0.02, 0), upright=False):
@@ -633,6 +804,8 @@ def reach(c, hand, frame, point, elbow="out", hold=0):
     sh, el, hd = part(c, f"Arm.{hand}"), part(c, f"Fore.{hand}"), part(c, f"Hand.{hand}")
     if not (sh and el and hd):
         raise ValueError("this character has no arm joints (rebuild it with the current template)")
+    if c.get("toon_3d"):
+        return _reach3d(c, hand, frame, point, elbow, hold, sh, el, hd)
     sc = scene()
     keep = sc.frame_current
     if keep != frame:
@@ -669,6 +842,38 @@ def reach(c, hand, frame, point, elbow="out", hold=0):
     return max(0.0, d.length - (a + b)) * s_
 
 
+def _reach3d(c, hand, frame, point, elbow, hold, sh, el, hd):
+    """reach() for a 3D body: the shoulder first swings the arm round the vertical so the point lies in the arm's
+    plane, then the same two-joint solve lands the hand on it (no camera trick: the hand is really there)."""
+    sc = scene()
+    keep = sc.frame_current
+    if keep != frame:
+        sc.frame_set(frame)
+    sgn = 1 if hand == "L" else -1
+    t = sh.parent.matrix_world.inverted() @ Vector(point)
+    v = t - sh.location
+    hz = Vector((v.x, v.y))
+    yaw = math.atan2(sgn * v.y, sgn * v.x) if hz.length > 1e-4 else 0.0
+    yaw = max(-math.radians(130), min(math.radians(130), yaw))
+    d = Vector((sgn * hz.length, v.z))
+    a, b = el.location.length, hd.location.length
+    dist = max(1e-4, min(d.length, a + b - 1e-4))
+    phi_d = math.atan2(sgn * d.x, -d.y)
+    alpha = math.acos(max(-1, min(1, (a * a + dist * dist - b * b) / (2 * a * dist))))
+    beta = math.acos(max(-1, min(1, (b * b + dist * dist - a * a) / (2 * b * dist))))
+    k = 1 if elbow == "out" else -1
+    up, fore = phi_d + k * alpha, phi_d - k * beta
+    for f_ in [frame] + ([frame + int(hold * fps())] if hold else []):
+        _key(sh, "rotation_euler", f_, -sgn * up, index=1)
+        _key(sh, "rotation_euler", f_, yaw, index=2)   # after the lift's own forward swing: the solve wins
+        _key(el, "rotation_euler", f_, sgn * (up - fore), index=1)
+    if hold:
+        _quiet(sh, "rotation_euler", 1, frame, frame + int(hold * fps()))
+    if keep != frame:
+        sc.frame_set(keep)
+    return max(0.0, d.length - (a + b)) * (sh.parent.matrix_world.to_scale().x or 1.0)
+
+
 def grip(c, prop, start, end, hands=("R", "L"), at=(0.08, 0.3), step=1, elbow="out", lead=0.3, release=0.3):
     """Hold a 3D prop by its handle with one or two hands, from `start` to `end`: animate the PROP (where it is, how it
     turns: a hammer's swing, a broom's sweep, a steering wheel), and every `step` frames each hand is solved onto its
@@ -684,9 +889,9 @@ def grip(c, prop, start, end, hands=("R", "L"), at=(0.08, 0.3), step=1, elbow="o
     sc.frame_set(start)
     inv = c.matrix_world.inverted()
     front = (inv @ prop.matrix_world.translation).y - float(prop.get("loranze_radius", 0.03)) - 0.02
-    for h in hands:   # the fist in front of the handle
+    for h in hands:   # the fist in front of the handle (a drawing only: a body's fist is really round it)
         fist = next((o for o in part(c, f"Hand.{h}").children if o.type == "MESH"), None)
-        if fist:
+        if fist and not c.get("toon_3d"):
             wy = (inv @ fist.matrix_world @ Vector(fist.data.vertices[0].co)).y
             fist.location.y += front - wy
     worst = 0.0
@@ -816,6 +1021,9 @@ def paper(cam=None):
     for c in characters():
         for con in [k for k in c.constraints if k.type == "LOCKED_TRACK" or k.name.startswith("Toon.Face")]:
             c.constraints.remove(con)
+        if c.get("toon_3d"):
+            _body_rig(c, cam)
+            continue
         _view_rig(c, cam)
         con = c.constraints.new("TRACK_TO")
         con.name = "Toon.Face"
@@ -856,7 +1064,7 @@ def _drive(ob, path, index, expr, view):
     # up/dn: how far above/below (0-1); side: how far round to a profile (0-1); fs: which way it faces on screen (±1);
     # front: 0-1 how much of the front shows (0 from behind)
     d.expression = (expr.replace("up", "max(v, 0)").replace("dn", "max(-v, 0)").replace("side", "abs(s)")
-                    .replace("fs", "(s / max(abs(s), 0.001))").replace("front", "clamp((c + 0.3) * 3, 0, 1)"))
+                    .replace("fs", "(s / max(abs(s), 0.001))").replace("front", "clamp((c + 0.6) * 2.5, 0, 1)"))   # a card keeps its profile until well round behind; a real back view is away()
 
 
 def _cheat(frame, frm, to, limit=35, away=155):
@@ -898,6 +1106,54 @@ def _face_along(c, start, end, p0, p1, every=4, limit=35, away=155):
         c.keyframe_insert('["toon_heading"]', frame=f)
         prev = h
     sc.frame_set(keep)
+
+
+def _body_rig(c, cam):
+    """A 3D body (body3d): its heading turns it for real, and like an animator it cheats towards the lens: the body
+    turns a little and the head more towards the camera of every frame (at most 26 and 43 degrees), so a face never
+    goes round the far side of the head and a profile still shows the eyes and mouth. Drivers: any camera move gets it."""
+    if "toon_heading" not in c:
+        c["toon_heading"] = 0.0
+    try:
+        c.driver_remove("rotation_euler", 2)
+    except TypeError:
+        pass
+    d = c.driver_add("rotation_euler", 2).driver
+    d.type = "SCRIPTED"
+    v = d.variables.new()
+    v.name, v.type = "h", "SINGLE_PROP"
+    v.targets[0].id_type, v.targets[0].id, v.targets[0].data_path = "OBJECT", c, '["toon_heading"]'
+    d.expression = "h"
+    for j, share, most in ((part(c, "Body"), 0.25, 0.45), (part(c, "Head"), 0.45, 0.75)):
+        if j is None:
+            continue
+        try:
+            j.driver_remove("delta_rotation_euler", 2)
+        except TypeError:
+            pass
+        d = j.driver_add("delta_rotation_euler", 2).driver
+        d.type = "SCRIPTED"
+        for vn, ob, ax in (("cx", cam, "LOC_X"), ("cy", cam, "LOC_Y"), ("rx", c, "LOC_X"), ("ry", c, "LOC_Y")):
+            v = d.variables.new()
+            v.name, v.type = vn, "TRANSFORMS"
+            v.targets[0].id, v.targets[0].transform_type, v.targets[0].transform_space = ob, ax, "WORLD_SPACE"
+        v = d.variables.new()
+        v.name, v.type = "h", "SINGLE_PROP"
+        v.targets[0].id_type, v.targets[0].id, v.targets[0].data_path = "OBJECT", c, '["toon_heading"]'
+        d.expression = (f"clamp({share} * atan2(sin(atan2(cx - rx, ry - cy) - h), cos(atan2(cx - rx, ry - cy) - h)), "
+                        f"-{most}, {most})")
+
+
+def astride(c, frame=None, spread=62):
+    """Sit a 3D body astride a mount (a horse, a donkey, a bike): the thighs open round the barrel and forwards, the
+    knees bend so the feet hang by the stirrups. Seat its hips on the saddle yourself (a COPY_LOCATION to the seat)."""
+    c = _ch(c)
+    for sd, sg in (("L", -1), ("R", 1)):
+        leg, shin = part(c, f"Leg.{sd}"), part(c, f"Shin.{sd}")
+        if leg:
+            leg.rotation_euler = (math.radians(-40), sg * math.radians(spread), 0.0)
+        if shin:
+            shin.rotation_euler = (math.radians(50), -sg * math.radians(spread * 0.75), 0.0)
 
 
 def face_to(c, frame, target, snap=4, cheat=None):
@@ -1051,6 +1307,15 @@ def _view_rig(c, cam):
         kind = _base(o.name).split("_")[0]
         if o.type == "MESH" and kind in ("Eyes", "Brows", "Blush", "Glasses", "Lashes") or _base(o.name) == "Fx_blush":
             _fold_far(o, view)
+    # a hat or helmet turns with the head: its front marks slide a little, and whatever sticks out to one side (a
+    # cap's brim, a helmet's plume, the hair under the cap) is mirrored to the side it belongs on, whichever way the
+    # face looks (drawn for a face turned to +X: the brim in front, the plume and tuft behind)
+    hf = part(c, "HatFront")
+    if hf:
+        _drive(hf, "delta_location", 0, f"-{0.2 * r:.4f} * s", view)
+    sides = [o for o in c.children_recursive if _base(o.name).split("_")[0] in ("Hat.Brim", "Hat.Brim.Stitch", "Hair.Tuft")]
+    for o in sides + [o for o in (part(c, "HelmPlume"),) if o]:
+        _drive(o, "delta_scale", 0, "-1 if s > 0 else 1", view)
     fr = part(c, "Front")
     if fr:
         _drive(fr, "delta_location", 0, f"-{0.32 * r:.4f} * s", view)
@@ -1068,8 +1333,8 @@ def _view_rig(c, cam):
         _drive(sh, "delta_location", 1, far, view)   # the joints (the arm's line is hooked to them, the hand rides on them)
     for o in c.children_recursive:   # long hair: behind the body from the front, over the back from behind
         if _base(o.name).split("_")[0] == "Hair.LongBack":
-            _drive(o, "delta_scale", 0, "clamp((-c - 0.3) * 8, 0, 1) + 0.0001", view)
-            _drive(o, "delta_scale", 2, "clamp((-c - 0.3) * 8, 0, 1) + 0.0001", view)
+            _drive(o, "delta_scale", 0, "clamp((-c - 0.6) * 8, 0, 1) + 0.0001", view)
+            _drive(o, "delta_scale", 2, "clamp((-c - 0.6) * 8, 0, 1) + 0.0001", view)
     for o in c.children_recursive:   # bows and knots are tied at the front: not seen from behind
         if _base(o.name).split("_")[0] in ("Sash.BowL", "Sash.BowR", "Sash.TailL", "Sash.TailR", "Sash.Knot", "Strap.Knot", "Strap.LoopL", "Strap.LoopR", "Strap.Tail"):
             _drive(o, "delta_scale", 0, "front + 0.0001", view)
@@ -1353,10 +1618,147 @@ def fly(start, end, waypoints, hold=0.15):
             fc.update()
 
 
+def tour(beats, end=None, whip=0.3, drift=1.0, overshoot=3.5, blur=0.5):
+    """ONE take through a world where everything happens at once: the camera holds on an event, then WHIP-PANS
+    (a big, fast turn, `whip` seconds, smeared by motion blur) to the next event, and the next. The style's main
+    camera: the story's 3-4 events all play at the same time in one set, and the camera swings between them.
+
+    `beats`: a list of dicts in time order, each the framing the camera lands on at `frame`:
+      {"frame": f, "target": a character, object or point (followed while held if it moves),
+       "size": "close"…"establishing", "angle": "eye"/"low"/"high"…, "side": degrees round the target,
+       "at": a camera position to pan from (optional: stand still and turn, the lens framing the size),
+       "whip": seconds for this whip (optional), "lens": mm (optional, with "at"),
+       "follow": 0-1, how closely the hold follows a moving target (1, default: keeps it framed; 0.5: a galloping
+       horse rides across the frame and out, the camera turning after it, never a smeared chase)}
+    The camera arrives at each beat's framing at its frame (whipping in over the seconds before it, overshooting a
+    few degrees and settling), then holds, drifting and following the target, until the next whip begins. The first
+    beat is where the take starts. Returns the frames the whips start on (keep a key action off them: act, then move)."""
+    sc = scene()
+    cam = sc.camera
+    end = end or sc.frame_end
+    for k in [k for k in cam.constraints if k.type in ("TRACK_TO", "DAMPED_TRACK", "LOCKED_TRACK")]:
+        cam.constraints.remove(k)
+    sc.render.use_motion_blur = True
+    sc.render.motion_blur_shutter = blur   # holds are slow (sharp); a whip smears across the frame like a real one
+    prev_rot = None
+    whips = []
+
+    def framing(b, fr, from_pos):
+        sc.frame_set(fr)
+        target = b["target"]
+        aim = _aim(target)
+        if b.get("at") is not None:
+            pos = Vector(b["at"])
+            V = SIZES.get(b.get("size", "medium"), SIZES["medium"])
+            look_at = aim - Vector((0, 0, V * (0.14 if b.get("size", "medium") in ("medium", "full", "wide") else 0.04)))
+            dist = (look_at - pos).length
+            if b.get("lens"):
+                lens = b["lens"]
+            else:   # the lens that makes `size` fill the frame's height from here
+                vf = 2 * math.atan(V / 2 / max(0.1, dist))
+                d = cam.data
+                rx, ry = sc.render.resolution_x, sc.render.resolution_y
+                sensor = d.sensor_width * (ry / rx if (d.sensor_fit != "VERTICAL" and ry > rx) else 1.0) if d.sensor_fit != "VERTICAL" else d.sensor_height
+                lens = sensor / 2 / math.tan(vf / 2)
+            lens = max(14.0, min(120.0, lens))
+            return pos, look_at, lens
+        keep = cam.location.copy()
+        cam.location = from_pos
+        cam.data.lens = b.get("lens", 24.0 if b.get("size", "medium") in ("wide", "establishing") else 28.0)
+        pos, rot = frame_on(target, b.get("size", "medium"), b.get("angle", "eye"), b.get("side", 0.0))
+        cam.location = keep
+        V = SIZES.get(b.get("size", "medium"), SIZES["medium"])
+        look_at = aim - Vector((0, 0, V * (0.14 if b.get("size", "medium") in ("medium", "full", "wide") else 0.04)))
+        return pos, look_at, cam.data.lens
+
+    def key(fr, pos, look_at, lens):
+        nonlocal prev_rot
+        rot = _look(pos, look_at, prev_rot) if prev_rot is not None else _look(pos, look_at)
+        if prev_rot is not None:
+            rot.make_compatible(prev_rot)
+        _key(cam, "location", fr, pos)
+        _key(cam, "rotation_euler", fr, rot)
+        _key(cam.data, "lens", fr, lens)
+        prev_rot = rot.copy()
+        return rot
+
+    cur = cam.location.copy()
+    for i, b in enumerate(beats):
+        a = int(b["frame"])
+        nxt = beats[i + 1] if i + 1 < len(beats) else None
+        if nxt is not None:
+            h = int(nxt["frame"]) - max(3, round(nxt.get("whip", whip) * fps()))
+        else:
+            h = end
+        pos, look_at, lens = framing(b, a, cur)
+        if i > 0:   # land a few degrees past the framing, in the whip's direction, then settle back
+            came = (look_at - cur)
+            came.z = 0
+            side_dir = Vector((-(look_at - pos).y, (look_at - pos).x, 0)).normalized() if (look_at - pos).length > 1e-3 else Vector((1, 0, 0))
+            prev_aim = (pos + (_cam_at(a - 1)[1].to_matrix() @ Vector((0, 0, -10))))
+            turn_sign = 1.0 if side_dir.dot(prev_aim - look_at) < 0 else -1.0
+            over = look_at + side_dir * turn_sign * math.tan(math.radians(overshoot)) * (look_at - pos).length
+            key(a, pos, over, lens)
+            settle = min(h, a + 4)
+            pos2, look2, lens2 = framing(b, settle, pos)
+            if b.get("at") is None:
+                pos2 = pos
+            key(settle, pos2, look2, lens2)
+            start = settle
+        else:
+            key(a, pos, look_at, lens)
+            start = a
+        # the hold: a slow drift (orbit one way, push in a little, rise) that follows the target if it moves
+        fr, p0 = start, pos
+        follow = float(b.get("follow", 1.0))
+        l_start = framing(b, start, p0)[1]
+        step = 6
+        n = 0
+        while fr + step <= h:
+            fr += step
+            n += 1
+            secs = (fr - start) / fps()
+            p1, l1, ln1 = framing(b, fr, p0)
+            l1 = l_start.lerp(l1, follow)
+            if b.get("at") is None:
+                off = p0 - l1
+                off.rotate(Matrix.Rotation(math.radians((5 if i % 2 == 0 else -5) * drift * secs), 3, "Z"))
+                p1 = l1 + off * (1 - 0.04 * drift * secs) + Vector((0, 0, 0.08 * drift * secs))
+            else:
+                ln1 *= 1 + 0.03 * drift * secs
+            key(fr, p1, l1, ln1)
+        if h - fr >= 2:
+            p1, l1, ln1 = framing(b, h, p0)
+            l1 = l_start.lerp(l1, follow)
+            if b.get("at") is None:
+                p1 = _cam_at(fr)[0] if fr > start else p0
+            key(h, p1, l1, ln1)
+        cur = _cam_at(h)[0]
+        if nxt is not None:
+            whips.append(h)
+    for ob in (cam, cam.data):
+        for fc in _fcurves(ob):
+            if fc.data_path in ("location", "rotation_euler", "lens"):
+                for k in fc.keyframe_points:
+                    k.interpolation = "BEZIER"
+                    k.handle_left_type = k.handle_right_type = "AUTO_CLAMPED"
+                fc.update()
+    sc["toon_whips"] = whips
+    sc["toon_tour_beats"] = len(beats)
+    return whips
+
+
 def turn(c, frame, amount=0.6, snap=4):
     """The 2.5D head turn: slide the face across the head, -1 (fully to its left) to 1 (right), 0 = facing out.
     Turn a character towards whoever it talks to or looks at; small turns while listening keep it alive."""
     c = _ch(c)
+    if c.get("toon_3d"):   # a body turns its head (to its own right for amount > 0), on top of the lens cheat
+        h = part(c, "Head")
+        if h is not None:
+            a = max(-1.0, min(1.0, amount))
+            _key(h, "rotation_euler", frame - snap, value(h, "rotation_euler", frame - snap, 2), index=2)
+            _key(h, "rotation_euler", frame, -a * math.radians(60), index=2, interp="BACK", easing="EASE_OUT")
+        return
     f_ = part(c, "Face") or part(c, "Head")
     head = next((o for o in c.children_recursive if o.name.split(".")[0] == "Head" and o.type == "MESH"), None)
     if f_ is None or head is None:
@@ -2570,6 +2972,164 @@ def confetti(frame, at, width=4.0, seconds=3.0, count=400, colours=("#ff4d4d", "
     return em
 
 
+def _sparks_group():
+    """Geometry Nodes that throw sparks from the object's origin: every spark's flight is worked out from the time
+    since the blow (launch speed and direction, gravity, a skip off the floor, cooling from white-yellow to red),
+    so any frame can be rendered on its own: no particle cache (particle instances don't reliably render in EEVEE
+    and only simulate when every frame is played in order)."""
+    ng = bpy.data.node_groups.get("Toon.Sparks")
+    if ng:
+        return ng
+    ng = bpy.data.node_groups.new("Toon.Sparks", "GeometryNodeTree")
+    io = ng.interface
+    io.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+    for nm, kind, dv in (("Start", "NodeSocketFloat", 0.0), ("Count", "NodeSocketInt", 260), ("Seed", "NodeSocketInt", 0),
+                         ("Speed Min", "NodeSocketFloat", 2.5), ("Speed Max", "NodeSocketFloat", 6.5),
+                         ("Life Min", "NodeSocketFloat", 0.35), ("Life Max", "NodeSocketFloat", 0.9),
+                         ("Up", "NodeSocketFloat", 0.45), ("Floor", "NodeSocketFloat", -1.0), ("Length", "NodeSocketFloat", 0.11),
+                         ("Thickness", "NodeSocketFloat", 0.012), ("Material", "NodeSocketMaterial", None)):
+        s = io.new_socket(nm, in_out="INPUT", socket_type=kind)
+        if dv is not None:
+            s.default_value = dv
+    N, L = ng.nodes, ng.links.new
+    gi, go = N.new("NodeGroupInput"), N.new("NodeGroupOutput")
+    def node(kind, **props):
+        n = N.new(kind)
+        for k, v in props.items():
+            setattr(n, k, v)
+        return n
+    def sock(sockets, name, typ=None):
+        return next(s for s in sockets if s.name == name and (typ is None or s.type == typ))
+    def math(op, a, b=None, c=None):
+        n = node("ShaderNodeMath", operation=op)
+        for i, v in enumerate((a, b, c)):
+            if v is None:
+                continue
+            if isinstance(v, (int, float)):
+                n.inputs[i].default_value = v
+            else:
+                L(v, n.inputs[i])
+        return n.outputs[0]
+    def vmath(op, a, b=None, scale=None):
+        n = node("ShaderNodeVectorMath", operation=op)
+        for i, v in enumerate((a, b)):
+            if v is None:
+                continue
+            if isinstance(v, (tuple, list)):
+                n.inputs[i].default_value = v
+            else:
+                L(v, n.inputs[i])
+        if scale is not None:
+            if isinstance(scale, (int, float)):
+                n.inputs["Scale"].default_value = scale
+            else:
+                L(scale, n.inputs["Scale"])
+        return n.outputs["Value"] if op in ("LENGTH", "DOT_PRODUCT", "DISTANCE") else n.outputs["Vector"]
+    def rnd(kind, lo, hi, seed_add):
+        n = node("FunctionNodeRandomValue", data_type=kind)
+        typ = "VECTOR" if kind == "FLOAT_VECTOR" else "VALUE"
+        for nm, v in (("Min", lo), ("Max", hi)):
+            s = sock(n.inputs, nm, typ)
+            if isinstance(v, (int, float, tuple)):
+                s.default_value = v
+            else:
+                L(v, s)
+        L(ident.outputs["ID"], n.inputs["ID"])
+        L(math("ADD", gi.outputs["Seed"], seed_add), n.inputs["Seed"])
+        return sock(n.outputs, "Value", typ)
+    pts = node("GeometryNodePoints")
+    L(gi.outputs["Count"], pts.inputs["Count"])
+    ident = node("GeometryNodeInputID")
+    t = node("GeometryNodeInputSceneTime")
+    # launch: a random direction, biased upwards, at a random speed; each spark leaves up to 40 ms after the blow
+    d = vmath("NORMALIZE", rnd("FLOAT_VECTOR", (-1.0, -1.0, -0.15), (1.0, 1.0, 1.0), 1))
+    upv = node("ShaderNodeCombineXYZ"); L(gi.outputs["Up"], upv.inputs["Z"])
+    d = vmath("NORMALIZE", vmath("ADD", d, upv.outputs[0]))
+    v0 = vmath("SCALE", d, scale=rnd("FLOAT", gi.outputs["Speed Min"], gi.outputs["Speed Max"], 2))
+    age = math("SUBTRACT", math("SUBTRACT", t.outputs["Seconds"], gi.outputs["Start"]), rnd("FLOAT", 0.0, 0.1, 3))
+    life = rnd("FLOAT", gi.outputs["Life Min"], gi.outputs["Life Max"], 4)
+    # where it is: v0 t + g t^2 / 2, and below the floor it skips back up, losing most of its speed
+    p = vmath("SCALE", v0, scale=age)
+    fall = node("ShaderNodeCombineXYZ"); L(math("MULTIPLY", math("MULTIPLY", age, age), -4.9), fall.inputs["Z"])
+    p = vmath("ADD", p, fall.outputs[0])
+    sx = node("ShaderNodeSeparateXYZ"); L(p, sx.inputs[0])
+    below = math("LESS_THAN", sx.outputs["Z"], gi.outputs["Floor"])
+    zb = math("ADD", gi.outputs["Floor"], math("MULTIPLY", math("SUBTRACT", gi.outputs["Floor"], sx.outputs["Z"]), 0.3))
+    z = math("ADD", sx.outputs["Z"], math("MULTIPLY", below, math("SUBTRACT", zb, sx.outputs["Z"])))
+    pc = node("ShaderNodeCombineXYZ"); L(sx.outputs["X"], pc.inputs["X"]); L(sx.outputs["Y"], pc.inputs["Y"]); L(z, pc.inputs["Z"])
+    # its velocity now (the streak lies along it), flipped upwards after the skip
+    gv = node("ShaderNodeCombineXYZ"); L(math("MULTIPLY", age, -9.8), gv.inputs["Z"])
+    vel = vmath("ADD", v0, gv.outputs[0])
+    vs = node("ShaderNodeSeparateXYZ"); L(vel, vs.inputs[0])
+    vz = math("MULTIPLY", vs.outputs["Z"], math("SUBTRACT", 1.0, math("MULTIPLY", below, 1.7)))
+    vc = node("ShaderNodeCombineXYZ"); L(vs.outputs["X"], vc.inputs["X"]); L(vs.outputs["Y"], vc.inputs["Y"]); L(vz, vc.inputs["Z"])
+    # alive between the blow and its life's end; it cools as it goes (heat 1 -> 0)
+    heat = math("SUBTRACT", 1.0, math("DIVIDE", age, life))
+    alive = node("FunctionNodeBooleanMath", operation="AND")
+    L(math("GREATER_THAN", age, 0.0), alive.inputs[0]); L(math("GREATER_THAN", heat, 0.0), alive.inputs[1])
+    dead = node("FunctionNodeBooleanMath", operation="NOT"); L(alive.outputs[0], dead.inputs[0])
+    sp = node("GeometryNodeSetPosition"); L(pts.outputs[0], sp.inputs["Geometry"]); L(pc.outputs[0], sp.inputs["Position"])
+    st = node("GeometryNodeStoreNamedAttribute", data_type="FLOAT", domain="POINT")
+    L(sp.outputs[0], st.inputs["Geometry"]); st.inputs["Name"].default_value = "heat"; L(heat, sock(st.inputs, "Value"))
+    dl = node("GeometryNodeDeleteGeometry", domain="POINT"); L(st.outputs[0], dl.inputs["Geometry"]); L(dead.outputs[0], dl.inputs["Selection"])
+    cube = node("GeometryNodeMeshCube")
+    sz = node("ShaderNodeCombineXYZ"); L(gi.outputs["Length"], sz.inputs["X"]); L(gi.outputs["Thickness"], sz.inputs["Y"]); L(gi.outputs["Thickness"], sz.inputs["Z"])
+    L(sz.outputs[0], cube.inputs["Size"])
+    sm = node("GeometryNodeSetMaterial"); L(cube.outputs["Mesh"], sm.inputs["Geometry"]); L(gi.outputs["Material"], sm.inputs["Material"])
+    al = node("FunctionNodeAlignRotationToVector", axis="X"); L(vc.outputs[0], al.inputs["Vector"])
+    # the streak stretches with speed and shrinks as it cools
+    spd = vmath("LENGTH", vc.outputs[0])
+    scl = node("ShaderNodeCombineXYZ")
+    L(math("MULTIPLY", math("MULTIPLY_ADD", spd, 0.18, 0.2), heat), scl.inputs["X"])
+    L(math("ADD", math("MULTIPLY", heat, 0.7), 0.3), scl.inputs["Y"]); L(math("ADD", math("MULTIPLY", heat, 0.7), 0.3), scl.inputs["Z"])
+    inst = node("GeometryNodeInstanceOnPoints")
+    L(dl.outputs[0], inst.inputs["Points"]); L(sm.outputs[0], inst.inputs["Instance"])
+    L(al.outputs[0], inst.inputs["Rotation"]); L(scl.outputs[0], inst.inputs["Scale"])
+    L(inst.outputs[0], go.inputs["Geometry"])
+    return ng
+
+
+def sparks(frame, at, count=150, speed=(1.8, 4.8), life=(0.3, 0.8), up=0.25, floor=0.0, seed=None, length=0.11):
+    """Sparks off a blow (a hammer on hot iron, a sword on a shield, a grinder): a burst from the point `at` at `frame`,
+    streaks flying out and up, falling and skipping off the floor (world height `floor`), cooling from white-yellow to
+    red as they die. Bloom (post) makes them glow. Put a flash of light on the same frame."""
+    sc = scene()
+    me = bpy.data.meshes.new("Sparks")
+    ob = bpy.data.objects.new(f"Sparks.{frame}", me)
+    sc.collection.objects.link(ob)
+    ob.location = Vector(at)
+    ob["loranze_role"], ob["loranze_role_source"] = "prop", "set"
+    ob.visible_shadow = False
+    m = bpy.data.materials.get("Toon.Spark")
+    if m is None:
+        m = bpy.data.materials.new("Toon.Spark")
+        m.use_nodes = True
+        nt = m.node_tree
+        nt.nodes.clear()
+        at_ = nt.nodes.new("ShaderNodeAttribute"); at_.attribute_type = "INSTANCER"; at_.attribute_name = "heat"
+        ramp = nt.nodes.new("ShaderNodeValToRGB")
+        ramp.color_ramp.elements[0].color = (0.9, 0.12, 0.02, 1)
+        ramp.color_ramp.elements[1].color = (1.0, 0.62, 0.22, 1)
+        ramp.color_ramp.elements.new(0.5).color = (1.0, 0.33, 0.04, 1)
+        nt.links.new(at_.outputs["Fac"], ramp.inputs["Fac"])
+        em = nt.nodes.new("ShaderNodeEmission")
+        nt.links.new(ramp.outputs["Color"], em.inputs["Color"])
+        k = nt.nodes.new("ShaderNodeMath"); k.operation = "MULTIPLY_ADD"; k.inputs[1].default_value = 14.0; k.inputs[2].default_value = 3.0
+        nt.links.new(at_.outputs["Fac"], k.inputs[0]); nt.links.new(k.outputs[0], em.inputs["Strength"])
+        out = nt.nodes.new("ShaderNodeOutputMaterial")
+        nt.links.new(em.outputs[0], out.inputs["Surface"])
+    md = ob.modifiers.new("Sparks", "NODES")
+    md.node_group = _sparks_group()
+    vals = {"Start": frame / fps(), "Count": int(count), "Seed": int(seed if seed is not None else frame * 7),
+            "Speed Min": speed[0], "Speed Max": speed[1], "Life Min": life[0], "Life Max": life[1], "Up": up,
+            "Floor": floor - ob.location.z, "Length": length, "Material": m}
+    for s in md.node_group.interface.items_tree:
+        if s.item_type == "SOCKET" and s.in_out == "INPUT" and s.name in vals:
+            md[s.identifier] = vals[s.name]
+    _mark(frame, "sparks")
+    return ob
+
+
 def puff(frame, at, size=0.5, seconds=0.5, colour="#f2efe9"):
     """A cartoon dust puff (a landing, a skid, a crash, someone dashing off): a few round clouds pop and shrink."""
     p = _aim(at) if not isinstance(at, (tuple, list, Vector)) else Vector(at)
@@ -2624,21 +3184,26 @@ def report():
                     speeds.append(ang * fps() / max(1.0, hfov))
             prev = (pos, fwd)
         by_frame = list(speeds)
-        speeds = sorted(speeds)
+        whips = [int(w) for w in sc.get("toon_whips", [])]
+        if whips:   # a tour: the whips are meant to be fast; the holds between them must read
+            busy = {fr for w in whips for fr in range(w - sc.frame_start, w - sc.frame_start + 16)}
+            speeds = [s for k, s in enumerate(by_frame) if k not in busy]
+            every = round(span / max(1, int(sc.get("toon_tour_beats", len(whips) + 1))), 2)
         p90 = round(speeds[int(len(speeds) * 0.9)] if speeds else 0.0, 3)
         # act, then move: on an action's frame the camera is calmer than its usual pace (the reference holds almost
         # still on the hit, then moves to show what it caused)
         marks = [int(str(m).split(":")[0]) for m in sc.get("toon_actions", [])]
         med = speeds[len(speeds) // 2] if speeds else 0.0
-        on = [by_frame[k] for m in marks for k in range(m - sc.frame_start - 3, m - sc.frame_start + 3) if 0 <= k < len(by_frame)]
+        on = [by_frame[k] for m in marks for k in range(m - sc.frame_start - 3, m - sc.frame_start + 3) if 0 <= k < len(by_frame) and not (whips and k in busy)]
         calm = (sum(on) / len(on)) if on else None
         out["camera"] = {"moves_metres": round((p1 - p0).length, 2), "keys": len(keys), "cuts": cuts, "floats": noise,
                          "new_move_every_s": every, "speed_p90_frame_widths_s": p90,
                          "actions_marked": len(marks),
                          "speed_on_actions_vs_median": round(calm / med, 2) if (calm is not None and med > 1e-6) else None,
-                         "ok": bool(noise and ((p1 - p0).length > 0.05 or cuts) and 0.6 <= every <= 1.2 and p90 <= 0.45
+                         "whips": len(whips),
+                         "ok": bool(noise and ((p1 - p0).length > 0.05 or cuts) and ((0.9 <= every <= 2.6) if whips else (0.6 <= every <= 1.2)) and p90 <= 0.45
                                     and (calm is None or med < 1e-6 or calm <= med * 1.0)),
-                         "rule": "a new move every 0.6-1.2 s (never faster: a smeared picture reads as noise), the picture sliding at most 0.45 frame widths a second at its p90 (the reference: 0.28), and on every action (act/strike/enter/approach) the camera no faster than its median: act, then move"}
+                         "rule": "with tour(): a whip-pan to a new event every 0.9-2.6 s, the holds between whips sliding at most 0.45 frame widths a second (the whips themselves are fast); otherwise a new move every 0.6-1.2 s (never faster: a smeared picture reads as noise), the picture sliding at most 0.45 frame widths a second at its p90 (the reference: 0.28), and on every action (act/strike/enter/approach) the camera no faster than its median: act, then move"}
     for c in characters():
         changes = []
         prev = None

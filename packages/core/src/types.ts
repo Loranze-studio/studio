@@ -33,6 +33,8 @@ export interface ProjectMeta {
   /** The video's type (formats/<id>: explainer, story-short…): its story shape, pace, voice and checks. None: older
    * videos, made before types, which follow their style alone. */
   videoType?: string;
+  /** The title was made from the idea, not chosen: the story AI may name the video (until the user renames it). */
+  titleAuto?: boolean;
 }
 
 /** 2D (drawn: Grease Pencil) or 3D (a lit 3D world filmed with cameras). */
@@ -753,7 +755,7 @@ export type ProjectEvent = { project: string } & (
   | ({ type: "story-ai" } & ChatPhases<{ updated: boolean }>)
   | { type: "cast"; cast: CastState; stages: StageState[]; phase?: "building" | "built" | "error"; as?: string; message?: string }
   | ({ type: "cast-ai" } & ChatPhases<{ made: string[] }>)
-  | { type: "sets"; sets: SetsState; stages: StageState[]; phase?: "building" | "built"; as?: string }
+  | { type: "sets"; sets: SetsState; stages: StageState[]; phase?: "building" | "picturing" | "built"; as?: string }
   | { type: "animate"; animate: AnimateState; stages: StageState[]; phase?: AnimatePhase; shot?: string | null; message?: string }
   | { type: "render"; render: RenderState }
   | { type: "voice"; voice: VoiceState | null }
