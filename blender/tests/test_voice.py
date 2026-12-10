@@ -11,9 +11,10 @@ import threading
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from loranze_core import elevenlabs, projects, server, story, voice  # noqa: E402
+from loranze_core import elevenlabs, projects, server, sound, story, voice  # noqa: E402
 
 SPOKEN = []
+MUSIC = []
 
 
 class FakeElevenLabs(http.server.BaseHTTPRequestHandler):
@@ -37,6 +38,15 @@ class FakeElevenLabs(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         b = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        if self.path.startswith("/v1/music"):
+            MUSIC.append({"path": self.path, **b})
+            data = b"music:%d" % b["music_length_ms"]
+            self.send_response(200)
+            self.send_header("content-type", "audio/mpeg")
+            self.send_header("content-length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         SPOKEN.append({"voice": self.path.split("/")[3], **b})
         chars = list(b["text"])   # 0.1 s per character
         self._json({"audio_base64": base64.b64encode(f"mp3:{b['text']}".encode()).decode(),
@@ -133,6 +143,76 @@ class Voice(unittest.TestCase):
         self.record()
         self.assertFalse(os.path.exists(voice.line_file(self.p, "p1")))
         self.assertNotIn("p1", voice.read_timing(self.p)["lines"])
+
+    def test_5_the_styles_voice_and_tags(self):
+        SPOKEN.clear()
+        sb = story.read_story(self.p)["storyboard"]
+        story.write_story(self.p, {"storyboard": {**sb, "lines": [{**l, "text": "[giggles] Very stuck."} if l["id"] == "n2" else l for l in sb["lines"]]}})
+        self.record()
+        said = SPOKEN[-1]
+        self.assertEqual(said["text"], "[giggles] Very stuck.")              # the tag goes to a model that hears it
+        self.assertEqual(said["model_id"], "eleven_v4")                       # the style's voice model
+        self.assertEqual(said["voice_settings"]["stability"], 0.3)            # and its settings (toon-shorts)
+        n2 = next(l for l in voice.read_voice(self.p)["lines"] if l["id"] == "n2")
+        self.assertEqual([w["text"] for w in n2["words"]], ["Very", "stuck."])   # tags aren't words
+
+    def test_6_music_from_the_style(self):
+        done = threading.Event()
+
+        def hear(ev):
+            if ev.get("type") == "music" and ev.get("project") == self.p and ev.get("phase") in ("done", "error"):
+                done.set()
+        server.listen(hear)
+        try:
+            r = sound.make_music(self.p)
+            self.assertTrue(done.wait(20))
+        finally:
+            server._listeners.remove(hear)
+        body = MUSIC[-1]
+        self.assertEqual(body["music_length_ms"], int(r["seconds"] * 1000))   # exactly the video's length
+        self.assertTrue(body["force_instrumental"])
+        self.assertIn("Bouncy, playful cartoon comedy", body["prompt"])       # the style's vibe
+        with open(sound.music_file(self.p), "rb") as fh:
+            self.assertEqual(fh.read(), b"music:%d" % body["music_length_ms"])
+        sound.make_music(self.p)   # again: the first one is kept beside the new one
+        for _ in range(100):
+            if self.p not in sound._making:
+                break
+            threading.Event().wait(0.05)
+        self.assertTrue(any(n.startswith("music-before-") for n in os.listdir(os.path.dirname(sound.music_file(self.p)))))
+
+    def test_the_styles_kind_of_narrator(self):
+        lst = [{"id": "a", "name": "Shouty", "about": "male · excited"}, {"id": "b", "name": "Hope - upbeat and clear", "about": "female · upbeat"},
+               {"id": "c", "name": "Steady", "about": "calm", "auto": True}]
+        real = elevenlabs.list_voices
+        elevenlabs.list_voices = lambda: lst
+        try:
+            self.assertEqual(elevenlabs.default_voice(["playful", "upbeat", "excited"]), "b")   # the style's first wishes count most
+            self.assertEqual(elevenlabs.default_voice(["whispery"]), "c")                        # nothing fits: the steady narrator
+            self.assertEqual(elevenlabs.default_voice(), "c")
+        finally:
+            elevenlabs.list_voices = real
+
+    def test_7_music_prompt_keeps_whole_cues(self):
+        sb = story.read_story(self.p)["storyboard"]
+        shots = sb["scenes"][0]["shots"]
+        shots[0]["sound"] = "wave crash. Music: a low drum starts"
+        shots[1]["sound"] = "gulls only"
+        shots[2]["sound"] = "x " * 1500 + "a sting"
+        story.write_story(self.p, {"storyboard": sb})
+        prompt = sound.music_prompt(self.p)
+        self.assertIn("at 0 s: a low drum starts", prompt)   # only the music part of a cue
+        self.assertNotIn("wave crash", prompt)
+        self.assertNotIn("gulls", prompt)                     # no music in it: not a cue
+        self.assertNotIn("x x", prompt)                       # too long to fit whole: left out, never cut
+        self.assertLessEqual(len(prompt), sound.PROMPT_ROOM)
+
+    def test_tags_are_not_shown(self):
+        self.assertEqual(elevenlabs.spoken("[whispers] He had ONE job. [giggles] Guard it."), "He had ONE job. Guard it.")
+        a = {"character_start_times_seconds": [i / 10 for i in range(14)], "character_end_times_seconds": [(i + 1) / 10 for i in range(14)]}
+        self.assertEqual([w["text"] for w in elevenlabs.words_of("[laughs] Hi yo", a)], ["Hi", "yo"])
+        b = {"character_start_times_seconds": [i / 10 for i in range(30)], "character_end_times_seconds": [(i + 1) / 10 for i in range(30)]}
+        self.assertEqual([w["text"] for w in elevenlabs.words_of("Oh [sharp gasp] no", b)], ["Oh", "no"])   # a tag of two words
 
     def test_words(self):
         a = {"character_start_times_seconds": [0, .1, .2, .3, .4, .5, .6, .7, .8], "character_end_times_seconds": [.1, .2, .3, .4, .5, .6, .7, .8, .9]}

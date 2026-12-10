@@ -1,6 +1,6 @@
 // Loranze's core, in Blender (blender/loranze_core/server.py). The token rides along as a cookie or the app's header.
 // Every call answers with the type the core sends (./types.ts).
-import type { ActivityPage, IdeasAsk, IdeasRun, AnimateState, CastState, Connections, DashboardProject, LogName, LogTail, Look, Manifest, ManifestObject, Project, ProjectSummary, RenderEngine, RenderQuality, Production, RenderState, SetsState, ShotStatus, Stage, StageState, Story, StoryChange, StoryChatTurn, StoryShot, StyleCard, ThemeMode, VideoOptions, View, Voice, VoiceState, TypeReport, VideoType } from "./types.ts";
+import type { ActivityPage, IdeasAsk, IdeasRun, AnimateState, CastState, Connections, DashboardProject, LogName, LogTail, Look, Manifest, ManifestObject, Project, ProjectSummary, RenderEngine, RenderQuality, Production, RenderState, SetsState, ShotStatus, Stage, StageState, Story, StoryChange, StoryChatTurn, StoryShot, StyleCard, ThemeMode, VideoOptions, View, MusicState, Voice, VoiceState, TypeReport, VideoType } from "./types.ts";
 
 async function call<T>(method: "GET" | "POST", url: string, body?: object): Promise<T> {
   const res = await fetch(url, { method, headers: body ? { "content-type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
@@ -72,6 +72,8 @@ export const api = {
   setVoice: (p: string, who: string, voice: string) => call<VoiceState>("POST", `/api/projects/${p}/voice/cast`, { who, voice }),
   recordVoice: (p: string) => call<Started & { total: number; characters: number }>("POST", `/api/projects/${p}/voice/record`),
   stopVoice: (p: string) => call<Stopped>("POST", `/api/projects/${p}/voice/stop`),
+  music: (p: string) => call<MusicState>("GET", `/api/projects/${p}/music`),
+  makeMusic: (p: string) => call<Started & { seconds: number }>("POST", `/api/projects/${p}/music`, {}),
   cast: (p: string) => call<CastState>("GET", `/api/projects/${p}/cast`),
   sets: (p: string) => call<SetsState>("GET", `/api/projects/${p}/sets`),
   render: (p: string) => call<RenderState>("GET", `/api/projects/${p}/render`),

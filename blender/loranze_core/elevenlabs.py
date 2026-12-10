@@ -13,7 +13,9 @@ from urllib.parse import quote
 from .js import number, rnd, truthy
 from .keys import key
 
-SPEECH_MODELS = ["eleven_v4", "eleven_multilingual_v2"]   # best first; a voice that can't use one falls back
+SPEECH_MODELS = ["eleven_v4", "eleven_v3", "eleven_multilingual_v2"]   # best first; a voice that can't use one falls back
+TAG_MODELS = ("eleven_v4", "eleven_v3")   # the models that hear delivery tags (the others would read them out)
+MUSIC_MODELS = ["music_v2_5", "music_v1"]
 NARRATORS = ["XrExE9yKIg1WjnnlVkGX", "Xb7hH8MSUJpSbSDYk0k2", "onwK4e9ZLuTAKqWW03F9", "JBFqnCBsd6RMkjVDRZzb"]
 _cached = {"at": 0, "voices": None}
 
@@ -22,14 +24,14 @@ def configured():
     return bool(key("ELEVENLABS_API_KEY"))
 
 
-def _call(path, body=None):
+def _call(path, body=None, timeout=120):
     k = key("ELEVENLABS_API_KEY")
     if not k:
         raise ValueError("No ElevenLabs key: add ELEVENLABS_API_KEY to ~/Loranze/.env.")
     req = urllib.request.Request(f"{os.environ.get('LORANZE_ELEVENLABS_URL') or 'https://api.elevenlabs.io'}{path}", data=None if body is None else json.dumps(body, ensure_ascii=False).encode(),
                                  headers={"xi-api-key": k, "content-type": "application/json"}, method="GET" if body is None else "POST")
     try:
-        return urllib.request.urlopen(req, timeout=120)
+        return urllib.request.urlopen(req, timeout=timeout)
     except urllib.error.HTTPError as e:
         text = e.read().decode("utf-8", "replace")
         why = text[:300]
@@ -76,8 +78,19 @@ def list_voices():
     return voices
 
 
-def default_voice():
-    v = next((x for x in list_voices() if x.get("auto")), None)
+def default_voice(prefer=None):
+    """The narrator when none was chosen. `prefer`: words the style wants in a voice ("playful", "bubbly"): the
+    voice whose description matches most of them, if any does; else the steady explainer narrator."""
+    lst = list_voices()
+    if prefer:
+        words = [w.lower() for w in prefer]
+        def score(x):   # the style's words in order of how much it wants them
+            text = f"{x.get('name') or ''} {x.get('about') or ''}".lower()
+            return sum(len(words) - k for k, w in enumerate(words) if w in text)
+        scored = sorted(((score(x), i, x) for i, x in enumerate(lst)), key=lambda t: (-t[0], t[1]))
+        if scored and scored[0][0] > 0:
+            return scored[0][2]["id"]
+    v = next((x for x in lst if x.get("auto")), None)
     if not v:
         raise RuntimeError("This ElevenLabs account has no voices.")
     return v["id"]
@@ -92,6 +105,7 @@ def words_of(text, a):
     """Words and their times from ElevenLabs' character timings (a word: a run of characters between spaces)."""
     words, cur = [], None
     starts, ends = a["character_start_times_seconds"], a["character_end_times_seconds"]
+    text = TAG.sub(lambda m: " " * len(m.group()), text)   # delivery tags ([sharp gasp]) aren't words: blanked in place
     for i, ch in enumerate(text):
         if re.match(r"\s", ch):
             if cur:
@@ -104,16 +118,29 @@ def words_of(text, a):
         cur["end"] = ends[i]
     if cur:
         words.append(cur)
-    return [{"text": w["text"], "start": _r3(w["start"]), "end": _r3(w["end"])} for w in words]
+    return [{"text": w["text"], "start": _r3(w["start"]), "end": _r3(w["end"])} for w in words if not TAG.fullmatch(w["text"])]
 
 
-def speak_line(text, voice_id, before="", after="", model=SPEECH_MODELS[0]):
-    """Speak one line. before/after: the neighbouring lines, so the delivery flows (they aren't spoken).
+TAG = re.compile(r"\[[^\[\]]{1,40}\]")   # a delivery tag in a line ([giggles], [whispers]): heard, never shown
+
+
+def spoken(text):
+    """A line without its delivery tags: what's shown and what counts as words."""
+    return re.sub(r"\s{2,}", " ", TAG.sub("", text or "")).strip()
+
+
+def speak_line(text, voice_id, before="", after="", model=SPEECH_MODELS[0], settings=None):
+    """Speak one line. before/after: the neighbouring lines, so the delivery flows (they aren't spoken). The line
+    may carry delivery tags ([giggles], [whispers]) for the models that take them. `settings`: the style's voice
+    settings (stability, similarity_boost, style, speed, use_speaker_boost).
     Returns {mp3 (bytes), seconds, words, model, characters (billed)}."""
+    vs = {k: v for k, v in (settings or {}).items() if k in ("stability", "similarity_boost", "style", "speed", "use_speaker_boost")}
     p = f"/v1/text-to-speech/{quote(voice_id, safe='')}/with-timestamps?output_format=mp3_44100_128"
 
     def body(m):
-        b = {"text": text, "model_id": m}
+        b = {"text": text if m in TAG_MODELS else spoken(text), "model_id": m}
+        if vs:
+            b["voice_settings"] = vs
         if before:
             b["previous_text"] = before[-1000:]
         if after:
@@ -141,3 +168,24 @@ def speak_line(text, voice_id, before="", after="", model=SPEECH_MODELS[0]):
     ends = a["character_end_times_seconds"]
     return {"mp3": base64.b64decode(j["audio_base64"]), "seconds": ends[-1] if ends else 0, "words": words, "model": used,
             "characters": int(characters) if float(characters).is_integer() else characters}
+
+
+def compose_music(prompt, seconds, model=MUSIC_MODELS[0], instrumental=True):
+    """A piece of music from a description, exactly `seconds` long (3 s to 10 min). Returns {mp3 (bytes), model}.
+    Eleven Music's terms allow commercial use; the prompt must not name artists, songs or lyrics."""
+    ms = int(max(3.0, min(600.0, float(seconds))) * 1000)
+    order = [model] + [m for m in MUSIC_MODELS if m != model]
+    last = None
+    for m in order:
+        body = {"prompt": prompt[:2000], "music_length_ms": ms, "model_id": m}
+        if instrumental:
+            body["force_instrumental"] = True
+        for b in (body, {k: v for k, v in body.items() if k != "force_instrumental"}):
+            try:
+                with _call("/v1/music?output_format=mp3_44100_128", b, timeout=600) as r:
+                    return {"mp3": r.read(), "model": m}
+            except RuntimeError as e:
+                last = e
+                if "force_instrumental" not in str(e):
+                    break
+    raise last

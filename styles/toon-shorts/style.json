@@ -14,6 +14,56 @@
   "steady_lens": true,
   "lens_flips_max": 2,
   "smooth_joins": true,
-  "join_floors": {"position": 4.0, "turning": 60.0, "zoom": 0.2}
+  "join_floors": {
+   "position": 4.0,
+   "turning": 60.0,
+   "zoom": 0.2
+  }
+ },
+ "sound": {
+  "about": "Giggly, playful and catchy: a narrator who sounds like they're grinning, words that bounce in a sing-song flow, over bouncy cartoon music that never stops moving.",
+  "voice": {
+   "model": "eleven_v4",
+   "stability": 0.3,
+   "similarity_boost": 0.75,
+   "style": 0.65,
+   "speed": 1.06,
+   "use_speaker_boost": true,
+   "prefer": [
+    "playful",
+    "cheerful",
+    "upbeat",
+    "bubbly",
+    "quirky",
+    "animated",
+    "excited",
+    "characters animation"
+   ]
+  },
+  "tags": [
+   "giggles",
+   "laughs",
+   "chuckles",
+   "playfully",
+   "excited",
+   "mischievously",
+   "whispers",
+   "gasps",
+   "sighs",
+   "sarcastic",
+   "curious",
+   "happy"
+  ],
+  "music": {
+   "model": "music_v2_5",
+   "prompt": "Bouncy, playful cartoon comedy music for a funny animated short. Instrumental only, no vocals. Pizzicato strings, ukulele, glockenspiel, whistling melody, light bassoon and tuba bounce, snappy snare and woodblock, about 118 BPM in a bright major key. A catchy whistled hook that repeats, sneaky tiptoe moments for suspense, a big cheeky hit on the twist, and a cute button ending. Sounds like a comedy cartoon, never sad or dark.",
+   "instrumental": true
+  },
+  "mix": {
+   "music_volume": 0.32,
+   "duck_db": 10,
+   "loudness_lufs": -14,
+   "true_peak_db": -1.0
+  }
  }
 }

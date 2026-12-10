@@ -139,12 +139,8 @@ def make_shot(p, sid, again=False):
 
 
 def music_file(p):
-    d = os.path.join(project_path(p), "audio")
-    for ext in ("mp3", "m4a", "wav", "ogg", "aac", "flac"):
-        f = os.path.join(d, f"music.{ext}")
-        if os.path.exists(f):
-            return f
-    return None
+    from .sound import music_file as f
+    return f(p)
 
 
 def shot_sound(p, sid):
@@ -165,7 +161,8 @@ def shot_sound(p, sid):
     lines = [{"file": os.path.join(project_path(p), "audio", "lines", f"{l['id']}.mp3"), "start": l["start"]} for l in s["lines"] if l["seconds"] is not None]
     lines = [l for l in lines if os.path.exists(l["file"])]
     music = music_file(p)
-    return {"lines": lines, "music": {"file": music, "offset": js.clean_num(js.rnd(offset * 1000) / 1000), "volume": 0.35} if music else None}
+    from .sound import mix_of
+    return {"lines": lines, "music": {"file": music, "offset": js.clean_num(js.rnd(offset * 1000) / 1000), "volume": mix_of(p)["music_volume"]} if music else None}
 
 
 def make_shots(p):
