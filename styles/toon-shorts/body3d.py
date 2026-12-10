@@ -165,6 +165,29 @@ def _lay_on(ob, target, surface_y, scale=0.6, base=0.0025):
     for p in ob.data.polygons:
         p.use_smooth = True
     ob.visible_shadow = False
+    layer_mark(ob)
+
+
+LAYER = 0.0012   # how far each colour of a mark stands in front of the one under it (no two at the same depth)
+
+
+def layer_mark(ob):
+    """A mark of several colours (an eye's white, ring and pupil; a mouth's dark, teeth and lines): the drawing put
+    each colour a hair nearer the front, but laying it on a ball puts them all at one depth, and the renderer then
+    shows a speckled mix of both. Stand each colour LAYER in front of the one before it (its material slot order:
+    fills first, ink last). Safe to run again; marks laid on before this existed can be fixed with it too."""
+    if ob.type != "MESH" or len(ob.data.materials) < 2 or "LayOn" not in ob.modifiers or "Layers" in ob.modifiers:
+        return
+    n = len(ob.data.materials)
+    g = ob.vertex_groups.get("Layers") or ob.vertex_groups.new(name="Layers")
+    for k in range(1, n):
+        vs = sorted({v for p in ob.data.polygons if p.material_index == k for v in p.vertices})
+        if vs:
+            g.add(vs, k / (n - 1), "REPLACE")
+    d = ob.modifiers.new("Layers", "DISPLACE")
+    d.direction, d.space, d.mid_level = "Y", "LOCAL", 0.0
+    d.strength = -LAYER * (n - 1)   # the drawing's front is -Y
+    d.vertex_group = "Layers"
 
 
 def _drop(ob):
@@ -296,8 +319,8 @@ def volumize(c):
     shell(bean, INK)
     for o in [o for o in body.children if _base(o.name) in (_base(outline.name), _base(outline.name) + "_ink")]:
         _drop(o)
-    for o in body.children_recursive:
-        if o.type == "MESH" and o is not bean and not _base(o.name).startswith(("Hand", "Fist")):
+    for o in body.children_recursive:   # the clothes' marks only: the head (a child of the body) is already laid on its ball
+        if o.type == "MESH" and o is not bean and not o.modifiers and not _base(o.name).startswith(("Hand", "Fist")):
             _lay_on(o, bean, sy)
     # ---- the limbs: the tubes stay, centred in the body; their ink twins become shells ----
     hull = ink_material()
@@ -336,3 +359,22 @@ def volumize(c):
             a["toon_arm"] = sg
     c["toon_3d"] = True
     return c
+
+
+def mend(c):
+    """Fix a 3D body built before two fixes, in place: (1) the head's ball, hair, hat and face were also laid onto the
+    body's bean (black spikes where the head meets the body); (2) a mark's colours sat at one depth (speckled eyes and
+    teeth). Returns what it changed. Safe to run again."""
+    bean = next((o for o in c.children_recursive if _base(o.name) == "Body.Bean"), None)
+    hd = part(c, "Head")
+    unwrapped = layered = 0
+    if bean and hd:
+        for o in hd.children_recursive:
+            for m in [m for m in o.modifiers if m.type == "SHRINKWRAP" and m.target == bean]:
+                o.modifiers.remove(m)
+                unwrapped += 1
+    for o in c.children_recursive:
+        if o.type == "MESH" and "LayOn" in o.modifiers and "Layers" not in o.modifiers and len(o.data.materials) > 1:
+            layer_mark(o)
+            layered += 1
+    return {"unwrapped": unwrapped, "layered": layered}

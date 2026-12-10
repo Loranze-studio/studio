@@ -7,7 +7,7 @@ import { DimPicker } from "./DimPicker.tsx";
 import { TypePicker } from "./TypePicker.tsx";
 import { SurpriseButton, SurprisePanel } from "./SurpriseMe.tsx";
 import { AnimatePresence, Collapse, motion, SPRING, Swap } from "./motion.tsx";
-import type { Dim, IdeaCard, ThemeMode, StyleCard, VideoOptions, VideoSound, VideoType } from "@loranze/core/types";
+import type { Dim, IdeaCard, ThemeMode, StyleCard, VideoOptions, VideoSound, VideoType } from "./types.ts";
 
 interface Draft {
   idea: string;

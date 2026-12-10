@@ -1,7 +1,7 @@
 // The Characters stage (docs/PIPELINE.md): the story's characters, each built in Blender from the style's
 // character template. Left: the cast as picture cards, and the shared library. Right: the selected character (how
-// the storyboard uses them, their look by hand) and Loranze AI (by asking). The middle is Blender itself.
-// Same design language as the Story page: yellow for what's chosen, pills, the Loranze AI panel, motion.
+// the storyboard uses them, their look by hand) and Loranze Agent (by asking). The middle is Blender itself.
+// Same design language as the Story page: yellow for what's chosen, pills, the Loranze Agent panel, motion.
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api.ts";
 import { onEvent } from "./events.ts";
@@ -10,7 +10,7 @@ import { AnimatePresence, SPRING, motion } from "./motion.tsx";
 import { Sketch, roughSketch } from "./Sketch.tsx";
 import { useStory } from "./StoryBoard.tsx";
 import { Bubble, Said } from "./StoryChat.tsx";
-import type { CastMember, CastState, Look, LookField, SketchShape } from "@loranze/core/types";
+import type { CastMember, CastState, Look, LookField, SketchShape } from "./types.ts";
 
 export function useCast(id: string) {
   const [state, setState] = useState<CastState | null>(null);
@@ -81,10 +81,10 @@ export function CastList({ id }: { id: string }) {
       <p className="m-0 mt-0.5 mb-3 text-[12px] text-muted">{state.cast.length ? `${ready} of ${state.cast.length} ready · from the story` : "The story has no on-screen characters yet."}</p>
       {!!missing.length && (
         <motion.button type="button" onClick={make} disabled={state.ai} whileTap={{ scale: 0.97 }}
-          title="Loranze AI designs a look for each from the story and its storyboard, and Loranze builds them in Blender"
+          title="Loranze Agent designs a look for each from the story and its storyboard, and Loranze builds them in Blender"
           className="mb-3 flex w-full cursor-pointer items-center justify-center gap-2 rounded-full border-0 bg-accent px-4 py-2 font-sans text-[13px] font-semibold text-on-accent shadow-raise hover:brightness-105 disabled:cursor-default disabled:opacity-70">
           {state.ai ? <LoranzeLoading size={18} /> : <LogoMark size={18} />}
-          {state.ai ? "Loranze AI is designing…" : missing.length === state.cast.length ? "Make them with Loranze AI" : `Make the other ${missing.length} with Loranze AI`}
+          {state.ai ? "Loranze Agent is designing…" : missing.length === state.cast.length ? "Make them with Loranze Agent" : `Make the other ${missing.length} with Loranze Agent`}
         </motion.button>
       )}
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
@@ -144,7 +144,7 @@ function Library({ id, state }: { id: string; state: CastState }) {
   );
 }
 
-// ---------- right: the selected character, and Loranze AI ----------
+// ---------- right: the selected character, and Loranze Agent ----------
 
 const Ask = ({ children, tone = "mark" }: { children: React.ReactNode; tone?: "mark" | "accent" }) => (
   <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0, transition: SPRING.soft }}
@@ -217,11 +217,11 @@ export function CastPanel({ id }: { id: string }) {
             )}
             {!c.item && (
               <Ask tone="accent">
-                <p className="m-0">{c.name} isn't designed yet. Loranze AI designs them from the story and how the storyboard uses them, or set the look below by hand.</p>
+                <p className="m-0">{c.name} isn't designed yet. Loranze Agent designs them from the story and how the storyboard uses them, or set the look below by hand.</p>
                 <motion.button type="button" whileTap={{ scale: 0.97 }} disabled={state.ai || c.building}
                   onClick={() => api.castAi(id, `Design ${c.name}. Make them clearly different from the other characters, and able to play every shot they're in.`, `Design ${c.name}`).catch((e) => setErr(e.message))}
                   className="flex cursor-pointer items-center justify-center gap-2 self-end rounded-full border-0 bg-accent px-4 py-2 font-sans text-[13px] font-semibold text-on-accent shadow-raise hover:brightness-105 disabled:cursor-default disabled:opacity-70">
-                  {state.ai ? <LoranzeLoading size={16} /> : <LogoMark size={16} />}{state.ai ? "Loranze AI is designing…" : `Design ${c.name} with Loranze AI`}
+                  {state.ai ? <LoranzeLoading size={16} /> : <LogoMark size={16} />}{state.ai ? "Loranze Agent is designing…" : `Design ${c.name} with Loranze Agent`}
                 </motion.button>
               </Ask>
             )}
@@ -299,7 +299,7 @@ function LookEditor({ c, vocab, busy, onBuild }: { c: CastMember; vocab: CastSta
       const items = (at(look, f.path) as Record<string, unknown>[] | undefined) ?? [];
       return (
         <div className="flex flex-wrap gap-1.5">
-          {items.length === 0 && <span className="text-[11.5px] text-muted">none: ask Loranze AI to add some</span>}
+          {items.length === 0 && <span className="text-[11.5px] text-muted">none: ask Loranze Agent to add some</span>}
           {items.map((it, i) => (
             <Pill key={i} on onClick={() => set(f.path, items.filter((_, j) => j !== i))}>
               {Object.values(it).filter((x) => typeof x === "string" && !x.startsWith("#")).join(" ")} ×
@@ -370,7 +370,7 @@ const QUICK: [string, string][] = [
   ["Fit the storyboard", "Check every character can play the shots they're in (their poses, moods and sizes in the storyboard) and fix their looks where they can't."],
 ];
 
-/** Loranze AI for the characters: the same panel as the Story page's, under the selected character. */
+/** Loranze Agent for the characters: the same panel as the Story page's, under the selected character. */
 function CastChat({ id, name, ai }: { id: string; name?: string; ai: boolean }) {
   const [text, setText] = useState("");
   const [turns, setTurns] = useState<CastTurn[]>([]);
@@ -407,7 +407,7 @@ function CastChat({ id, name, ai }: { id: string; name?: string; ai: boolean }) 
       <header className="flex items-center gap-2.5 px-4 pt-3 pb-2">
         <LogoMark size={26} spin={working} />
         <div className="min-w-0 flex-1">
-          <p className="m-0 text-[13.5px] font-semibold text-ink">Loranze AI</p>
+          <p className="m-0 text-[13.5px] font-semibold text-ink">Loranze Agent</p>
           <p className="m-0 flex items-center gap-1.5 text-[11px] text-muted"><span className={`size-1.5 rounded-full ${working ? "bg-accent" : "bg-fresh"}`} />{working ? "Designing…" : "Characters · your Claude Code"}</p>
         </div>
         {working && <button type="button" className="linkish text-[12px]" onClick={() => api.castAiStop(id)}>Stop</button>}

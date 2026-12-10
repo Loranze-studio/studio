@@ -2,7 +2,7 @@
 
 Blender can do every part of making an animated video: modeling and sculpting, materials and textures, sets,
 rigging, animation, lighting, rendering and editing. Loranze turns that into **one guided flow** for people who
-don't know Blender, with Loranze AI doing the work and the user steering:
+don't know Blender, with Loranze Agent doing the work and the user steering:
 
 ```
  1 Story  ─▶  2 Characters  ─▶  3 World  ─▶  4 Animate  ─▶  5 Studio
@@ -16,7 +16,7 @@ skin and clothes in **Characters**, walls, floors and props in **World**.
 
 ## The stages
 
-| # | Stage | The middle of the window | Loranze AI | What it makes |
+| # | Stage | The middle of the window | Loranze Agent | What it makes |
 |---|---|---|---|---|
 | 1 | **Story** | The board: brief, hooks, script, shot cards | Asks about the topic, the audience, the catch and the hook, then writes the script and splits it into scenes and shots | `story/brief.json` (+ `brief.md`), `story/storyboard.json` (+ `script.md`) |
 | 2 | **Characters** | Blender's 3D view, one character at a time; the cast on the left | Builds each cast member in the style, with materials and textures. The user changes the look by clicking a part, or by asking | `cast/<id>`, or a link to `library/characters/<id>` |
@@ -46,16 +46,16 @@ skin and clothes in **Characters**, walls, floors and props in **World**.
 A new video opens on a wizard of two steps.
 
 **Step 1: find the topic.**
-- "New video" needs no title. Loranze AI asks what kind of videos you make (or takes "surprise me").
+- "New video" needs no title. Loranze Agent asks what kind of videos you make (or takes "surprise me").
 - It **searches the web** for what's doing well right now: similar shorts, questions people ask, topical hooks.
-  Web search and reading pages are its only tools in this step (`packages/agent/topic-brief.md`).
+  Web search and reading pages are its only tools in this step (`blender/loranze_core/briefs/topic-brief.md`).
 - It suggests about 5 topic cards on the board. Each has a title, the angle (the catch), the audience, why it should
   work, sources, and scores from 1 to 5 for **hook**, **style** (does it suit the project's style) and **demand**.
 - Star the ones you like; asking for more or different keeps the starred ones.
 - **Use this topic** names the video after it, fills in the brief's topic (plus the catch and audience, if still
   empty) and moves to step 2. "← Topics" goes back.
 
-**Step 2: write the story.** The AI has **no tools** here. Picking a topic starts it straight away: Loranze AI
+**Step 2: write the story.** The AI has **no tools** here. Picking a topic starts it straight away: Loranze Agent
 **drafts the whole story in one go** (three hooks with the strongest picked, the script, every scene and shot), the way
 MoneyPrinterTurbo writes its script in one click. The brief's **Requirements** (tone, style, must-haves) shape it, and
 "Redraft the whole story" does it again from the brief. Then refine it in the chat or by hand.
@@ -77,7 +77,7 @@ and it becomes the clock.
 are clamped) and writes it to the board. The user edits the board by hand too. Every change, by the AI or by
 hand, is snapshotted to `story/.history/<n>/`, which gives the Story its own Undo.
 
-The conversation, from `packages/agent/story-brief.md` plus the style's `story.md`:
+The conversation, from `blender/loranze_core/briefs/story-brief.md` plus the style's `story.md`:
 1. Topic and audience.
 2. The catch.
 3. Three hook options for the first 2 seconds (the user picks or edits one).

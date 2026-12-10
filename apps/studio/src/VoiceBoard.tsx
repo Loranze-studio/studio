@@ -5,9 +5,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api.ts";
 import { onEvent } from "./events.ts";
 import { useRoughRead, type StoryTools } from "./StoryBoard.tsx";
-import type { Story, Voice, VoiceLine, VoiceState } from "@loranze/core/types";
+import type { Story, Voice, VoiceLine, VoiceState } from "./types.ts";
 
-const GAP = 0.25;   // the breath between lines (packages/core/src/voice.ts)
+const GAP = 0.25;   // the breath between lines (blender/loranze_core/voice.py)
 const lineUrl = (p: string, l: VoiceLine) => `/audio/${p}/${l.id}.mp3?v=${l.seconds}`;
 type Progress = { done: number; total: number };
 

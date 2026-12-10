@@ -14,21 +14,21 @@ and change just that, by hand or by asking.
 > Status: early. Mac first (Apple Silicon); Windows next.
 
 ## How it fits together
+Loranze is one program: Blender 4.5 LTS, unmodified, with Loranze inside it. There is no separate server or Node
+process.
 ```
-Loranze app (UI + core) ──bridge──▶ Blender's window (the 3D view) + loranze_bridge add-on
-        │
-        └── runs your Claude Code ──BlenderMCP's tools──▶ Blender
+Loranze.app = Blender ─┬─ loranze_core (Python): projects, stages, the AI's turns, the studio's API on 127.0.0.1
+                       ├─ loranze_bridge (Python): the window, Loranze's look, the studio's web panels, Blender commands
+                       └─ BlenderMCP's add-on ◀── your Claude Code (BlenderMCP's tools)
 ```
-- `apps/desktop`: the Electron app.
-- `apps/studio`: the UI.
-- `packages/core`: the project format and store.
-- `packages/blender`: finds or installs Blender and talks to it.
-- `packages/agent`: runs Claude Code sessions.
+- `blender/loranze_core`: Loranze's core: the project format, the five stages, the AI runner, the studio's API.
+- `blender/loranze_bridge`: inside Blender: the window and its panels, the theme, and the commands that read and change
+  a shot.
+- `blender/*.py`: the scripts hidden Blenders run (build a character, make a set, assemble or render a shot).
+- `apps/studio`: the UI (React), shown in web panels inside Blender's window.
 - `vendor/blender-mcp`: MCP for Blender (BlenderMCP), the tools the AI uses (GPL-3.0-or-later, unchanged).
-- `packages/audio`: voice, music and sound.
-- `packages/memory`: what a project has decided.
-- `blender/`: the Python add-on that runs inside Blender, the app template and the themes.
-- `styles/`: what a style looks like, and how the AI builds it.
+- `styles/`, `formats/`: what a style looks like and how the AI builds it; what each type of video needs.
+- `scripts/`: build Loranze.app, run it from a checkout, download Blender.
 
 The details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/ROADMAP.md](docs/ROADMAP.md), [docs/PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md)
 and [docs/BRIDGE_PROTOCOL.md](docs/BRIDGE_PROTOCOL.md).

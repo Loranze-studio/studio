@@ -1,7 +1,7 @@
 // The selected object's settings, changed by hand. Each change goes to Blender through the bridge (undoable).
 import { useEffect, useState } from "react";
 import { ROLE_NAMES } from "./structure.ts";
-import type { ManifestObject } from "@loranze/core/types";
+import type { ManifestObject } from "./types.ts";
 
 const DEG = 180 / Math.PI;
 const toHex = (c: number[]) => "#" + c.slice(0, 3).map((v) => Math.round(Math.min(1, Math.max(0, v)) ** (1 / 2.2) * 255).toString(16).padStart(2, "0")).join("");

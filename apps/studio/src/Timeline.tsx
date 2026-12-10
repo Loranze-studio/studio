@@ -11,7 +11,7 @@
 // glide at the shot's speed (Loranze hears Blender's frame a few times a second and corrects them).
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { fold, shape } from "./structure.ts";
-import type { Manifest, ManifestObject } from "@loranze/core/types";
+import type { Manifest, ManifestObject } from "./types.ts";
 
 type Obj = ManifestObject;
 /** A diamond: an object's key at a frame (`what`: one kind of key; `bone`: one bone's). */

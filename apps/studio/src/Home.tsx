@@ -10,7 +10,7 @@ import { NewVideo } from "./NewVideo.tsx";
 import { Connections } from "./MissionPages.tsx";
 import { ThemeToggle } from "./theme.tsx";
 import { AnimatePresence, Item, motion, Slider, SPRING, Stagger, Swap } from "./motion.tsx";
-import type { DashboardProject, ThemeMode } from "@loranze/core/types";
+import type { DashboardProject, ThemeMode } from "./types.ts";
 
 const STYLE_NAMES: Record<string, string> = { "toon-shorts": "Toon Shorts" };
 const styleName = (s: string) => STYLE_NAMES[s] ?? s.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());

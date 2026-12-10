@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api.ts";
 import { onEvent } from "./events.ts";
 import { AnimatePresence, motion, smoothly, SPRING } from "./motion.tsx";
-import type { ThemeMode } from "@loranze/core/types";
+import type { ThemeMode } from "./types.ts";
 
 const dark = () => matchMedia("(prefers-color-scheme: dark)").matches;
 function apply(mode: ThemeMode) {

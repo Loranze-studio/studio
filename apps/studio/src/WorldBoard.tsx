@@ -1,9 +1,9 @@
-// The World stage (docs/PIPELINE.md): the story's places, each a set Loranze AI builds in Blender's window (watched
+// The World stage (docs/PIPELINE.md): the story's places, each a set Loranze Agent builds in Blender's window (watched
 // live), then changed like a shot: click anything, change it by hand or by asking, undo. Sets go into the library.
 import { useEffect, useState } from "react";
 import { api } from "./api.ts";
 import { onEvent } from "./events.ts";
-import type { SetPlace, SetsState } from "@loranze/core/types";
+import type { SetPlace, SetsState } from "./types.ts";
 
 export const SET_PREFIX = "set--";
 export const isSet = (shot: string | null | undefined) => String(shot ?? "").startsWith(SET_PREFIX);
@@ -11,7 +11,7 @@ export const isSet = (shot: string | null | undefined) => String(shot ?? "").sta
 export function useSets(id: string) {
   const [state, setState] = useState<SetsState | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  // what Loranze AI is doing to each place right now: building it, or (built) making its picture
+  // what Loranze Agent is doing to each place right now: building it, or (built) making its picture
   const [doing, setDoing] = useState<Record<string, "building" | "picturing">>({});
   useEffect(() => {
     setState(null);
@@ -41,9 +41,9 @@ export function SetsList({ id }: { id: string; openShot?: string | null }) {
     <>
       <h3>The places <span className="muted">{state.sets.length}</span></h3>
       {state.sets.filter((x) => !x.item?.thumb).length > 1 && !Object.keys(doing).length && (
-        <button className="btn wide" title="Loranze AI builds every place that isn't built yet, one after the other (a few minutes each)"
+        <button className="btn wide" title="Loranze Agent builds every place that isn't built yet, one after the other (a few minutes each)"
           onClick={() => api.buildAllSets(id).catch((e) => setErr(e.message))}>
-          ✦ Build all {state.sets.filter((x) => !x.item?.thumb).length} with Loranze AI
+          ✦ Build all {state.sets.filter((x) => !x.item?.thumb).length} with Loranze Agent
         </button>
       )}
       {err && <p className="danger small" onClick={() => setErr(null)}>{err}</p>}
@@ -55,7 +55,7 @@ export function SetsList({ id }: { id: string; openShot?: string | null }) {
               {thumbOf(id, x) ? <img src={thumbOf(id, x)} alt="" /> : <span className="cast-blank">{x.name[0]}</span>}
               <span className="cast-text">
                 <strong>{x.name}</strong>
-                <span className="muted small">{x.starting ? "Getting it ready…" : doing[x.id] === "building" ? "Building with Loranze AI…" : doing[x.id] === "picturing" ? "Built · making its picture…" : x.item?.thumb ? `${x.scenes.length} scene${x.scenes.length === 1 ? "" : "s"} · ${x.shots.length} shots` : x.use ? "Started, not built yet" : "Not built yet"}</span>
+                <span className="muted small">{x.starting ? "Getting it ready…" : doing[x.id] === "building" ? "Building with Loranze Agent…" : doing[x.id] === "picturing" ? "Built · making its picture…" : x.item?.thumb ? `${x.scenes.length} scene${x.scenes.length === 1 ? "" : "s"} · ${x.shots.length} shots` : x.use ? "Started, not built yet" : "Not built yet"}</span>
                 {!!x.others.length && <span className="muted small">Also in: {x.others.map((o) => o.title).join(", ")}</span>}
                 {x.use?.from === "project" && <span className="muted small">Just this video's copy</span>}
               </span>
@@ -93,7 +93,7 @@ function SetLibrary({ id, state }: { id: string; state: SetsState }) {
   );
 }
 
-/** Right, above the editor: which place this is, building it with Loranze AI, and sharing. */
+/** Right, above the editor: which place this is, building it with Loranze Agent, and sharing. */
 export function SetHead({ id }: { id: string; shot?: string | null }) {
   const { state, setErr, err } = useSets(id);
   const [ask, setAsk] = useState("");
@@ -119,12 +119,12 @@ export function SetHead({ id }: { id: string; shot?: string | null }) {
       )}
       {!built && (
         <div className="ask">
-          <p>Loranze AI builds {x.name} here in Blender, live: the ground, buildings and props (Poly Haven models and textures), the light and the sky, for the {x.shots.length} shots that happen here. It takes a few minutes.</p>
+          <p>Loranze Agent builds {x.name} here in Blender, live: the ground, buildings and props (Poly Haven models and textures), the light and the sky, for the {x.shots.length} shots that happen here. It takes a few minutes.</p>
           <textarea rows={2} placeholder="Anything to add? (optional) e.g. “snow on the ground, a full moon”" value={ask} onChange={(e) => setAsk(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
-          <div className="row-end"><button className="btn" disabled={busy || x.starting} onClick={build} title={`Build ${x.name} with Loranze AI`}>{busy || x.starting ? "Getting it ready…" : "✦ Build it with Loranze AI"}</button></div>
+          <div className="row-end"><button className="btn" disabled={busy || x.starting} onClick={build} title={`Build ${x.name} with Loranze Agent`}>{busy || x.starting ? "Getting it ready…" : "✦ Build it with Loranze Agent"}</button></div>
         </div>
       )}
-      {built && <p className="muted small">Click anything in the set to change it, by hand below or by asking Loranze AI.</p>}
+      {built && <p className="muted small">Click anything in the set to change it, by hand below or by asking Loranze Agent.</p>}
     </div>
   );
 }

@@ -9,5 +9,11 @@
   "#3b82f6",
   "#f97361",
   "#1b1b1b"
- ]
+ ],
+ "scene": {
+  "steady_lens": true,
+  "lens_flips_max": 2,
+  "smooth_joins": true,
+  "join_floors": {"position": 4.0, "turning": 60.0, "zoom": 0.2}
+ }
 }

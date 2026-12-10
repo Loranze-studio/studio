@@ -285,6 +285,20 @@
 .render-shots li span:last-child { text-align: right; }
 .render-video { margin-top: 14px; text-align: center; }
 .render-video video { max-height: 70vh; max-width: 100%; border-radius: 10px; background: #000; }
+.render-scenes-box { margin: 18px 0; }
+.render-h { font-size: 15px; margin: 0 0 2px; }
+.render-scenes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin-top: 10px; }
+.render-scene { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); border-radius: 12px; padding: 10px; background: var(--panel); }
+.render-scene.on { border-color: var(--accent); }
+.render-scene header { display: grid; gap: 1px; }
+.render-scene video, .render-scene-empty { width: 100%; aspect-ratio: 9 / 16; max-height: 320px; border-radius: 8px; background: #000; object-fit: contain; }
+.render-scene-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 12px; text-align: center; background: var(--panel-soft); }
+.render-scene-empty .progress { width: 80%; }
+.render-scene p { margin: 0; }
+.render-scene .btn { align-self: flex-start; }
+.render-scenes.wide { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.render-scenes.wide video, .render-scenes.wide .render-scene-empty { aspect-ratio: 16 / 9; }
+.render-changed { color: var(--warn, #e0a030); }
 
 
 /* ---------- the app (MissionControl.tsx, Home.tsx, App.tsx Frame) ---------- */

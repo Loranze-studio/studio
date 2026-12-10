@@ -1,6 +1,6 @@
-// The local Loranze service (packages/core/src/server.ts). The token rides along as a cookie or the app's header.
-// Every call answers with the type the core sends (packages/core/src/types.ts).
-import type { ActivityPage, IdeasAsk, IdeasRun, AnimateState, CastState, Connections, DashboardProject, LogName, LogTail, Look, Manifest, ManifestObject, Project, ProjectSummary, RenderEngine, RenderQuality, Production, RenderState, SetsState, ShotStatus, Stage, StageState, Story, StoryChange, StoryChatTurn, StoryShot, StyleCard, ThemeMode, VideoOptions, View, Voice, VoiceState, TypeReport, VideoType } from "@loranze/core/types";
+// Loranze's core, in Blender (blender/loranze_core/server.py). The token rides along as a cookie or the app's header.
+// Every call answers with the type the core sends (./types.ts).
+import type { ActivityPage, IdeasAsk, IdeasRun, AnimateState, CastState, Connections, DashboardProject, LogName, LogTail, Look, Manifest, ManifestObject, Project, ProjectSummary, RenderEngine, RenderQuality, Production, RenderState, SetsState, ShotStatus, Stage, StageState, Story, StoryChange, StoryChatTurn, StoryShot, StyleCard, ThemeMode, VideoOptions, View, Voice, VoiceState, TypeReport, VideoType } from "./types.ts";
 
 async function call<T>(method: "GET" | "POST", url: string, body?: object): Promise<T> {
   const res = await fetch(url, { method, headers: body ? { "content-type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
@@ -75,7 +75,7 @@ export const api = {
   cast: (p: string) => call<CastState>("GET", `/api/projects/${p}/cast`),
   sets: (p: string) => call<SetsState>("GET", `/api/projects/${p}/sets`),
   render: (p: string) => call<RenderState>("GET", `/api/projects/${p}/render`),
-  renderAll: (p: string, opts: { engine: RenderEngine; quality: RenderQuality; fresh: boolean }) => call<RenderState>("POST", `/api/projects/${p}/render`, opts),
+  renderAll: (p: string, opts: { engine: RenderEngine; quality: RenderQuality; fresh: boolean; scene?: string }) => call<RenderState>("POST", `/api/projects/${p}/render`, opts),
   stopRender: (p: string) => call<RenderState | { stopping: true }>("POST", `/api/projects/${p}/render/stop`),
   animate: (p: string) => call<AnimateState>("GET", `/api/projects/${p}/animate`),
   makeShots: (p: string) => call<{ started: number }>("POST", `/api/projects/${p}/animate/make`),

@@ -1,8 +1,0 @@
-{
-  "name": "@loranze/audio",
-  "version": "0.1.0",
-  "license": "GPL-3.0-or-later",
-  "type": "module",
-  "description": "Voices for Loranze: ElevenLabs text to speech with word timings (the key stays in ~/Loranze/.env).",
-  "exports": { ".": "./src/index.ts" }
-}

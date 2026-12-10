@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Start a set: an empty place ready for Loranze AI to build in (Loranze's core runs this in a Blender with no window).
+"""Start a set: an empty place ready for Loranze Agent to build in (Loranze's core runs this in a Blender with no window).
 
     blender -b --factory-startup --python new_set.py -- <item dir> [<style dir>]
 

@@ -1,6 +1,6 @@
-// The Story board, the right side of the Story page. Step 1: the topic cards Loranze AI found (scored, with sources).
+// The Story board, the right side of the Story page. Step 1: the topic cards Loranze Agent found (scored, with sources).
 // Step 2, director mode: the idea, the hooks, the sound and timing strip, and the storyboard (a pencil sketch of each
-// shot, what happens, the camera, the words, the sound). Loranze AI drafts it from the conversation on the left;
+// shot, what happens, the camera, the words, the sound). Loranze Agent drafts it from the conversation on the left;
 // everything can also be changed by hand. Step 3: the voices.
 // Each change is saved when you leave the field, and is one step of the Story's Undo.
 import { useEffect, useRef, useState } from "react";
@@ -9,7 +9,7 @@ import { onEvent } from "./events.ts";
 import { VoiceBoard } from "./VoiceBoard.tsx";
 import { AnimatePresence, Collapse, SPRING, motion } from "./motion.tsx";
 import { Sketch, frameRatio, roughSketch } from "./Sketch.tsx";
-import type { Line, Scene, Story, StoryChange, StoryShot, TopicCard } from "@loranze/core/types";
+import type { Line, Scene, Story, StoryChange, StoryShot, TopicCard } from "./types.ts";
 
 /** What a board gets to change the story with. */
 export interface StoryTools {
@@ -190,7 +190,7 @@ function HookVersions({ id, story, frame, onPick }: { id: string; story: Story; 
             className="box-border w-full resize-none rounded-xl border border-solid border-line bg-panel px-3 py-2 font-sans text-[13px] text-ink focus:outline-2 focus:outline-accent/45" />
           <div className="flex flex-wrap items-center gap-2">
             <button className="btn" disabled={!words.trim()} onClick={add} title="A new version: the story as it is, its opening reworked for this hook">Add and try it</button>
-            <button className="btn ghost" onClick={aiOne}>Loranze AI writes one</button>
+            <button className="btn ghost" onClick={aiOne}>Loranze Agent writes one</button>
             <button className="linkish text-[12px]" onClick={() => setAdding(false)}>Cancel</button>
           </div>
         </div>
@@ -220,8 +220,8 @@ function Panel({ sh, n, hook, frame, names, lines, all, onSave, onMove, onRemove
         <Sketch shapes={drawn ? sh.sketch! : roughSketch(sh, names)} frame={frame} w={600} faint={!drawn || !!sh.sketchStale} className="h-auto w-full border border-solid border-line" />
         <span className="absolute top-1.5 left-1.5 rounded-md bg-ink/80 px-1.5 py-0.5 text-[11px] font-bold text-panel tabular-nums">{n}</span>
         {hook && <span className="absolute top-1.5 left-8 rounded-md bg-mark px-1.5 py-0.5 text-[10.5px] font-bold text-mark-text" title="The first shot is the hook: it decides whether people keep watching">Hook</span>}
-        {!drawn && <span className="absolute top-1.5 right-1.5 rounded-md bg-panel/90 px-1.5 py-0.5 text-[10.5px] text-muted" title="Loranze AI hasn't sketched this shot: ask it to “Sketch every shot”">rough</span>}
-        {drawn && sh.sketchStale && <span className="absolute top-1.5 right-1.5 rounded-md bg-warm/90 px-1.5 py-0.5 text-[10.5px] font-semibold text-ink" title="You changed this shot's words since it was drawn: the words win, and the builders don't get this sketch until Loranze AI redraws it (“Sketch every shot”)">outdated</span>}
+        {!drawn && <span className="absolute top-1.5 right-1.5 rounded-md bg-panel/90 px-1.5 py-0.5 text-[10.5px] text-muted" title="Loranze Agent hasn't sketched this shot: ask it to “Sketch every shot”">rough</span>}
+        {drawn && sh.sketchStale && <span className="absolute top-1.5 right-1.5 rounded-md bg-warm/90 px-1.5 py-0.5 text-[10.5px] font-semibold text-ink" title="You changed this shot's words since it was drawn: the words win, and the builders don't get this sketch until Loranze Agent redraws it (“Sketch every shot”)">outdated</span>}
         <span className="absolute right-1.5 bottom-1.5 flex items-center rounded-md bg-panel/90 text-[11px] text-ink tabular-nums">
           <Field value={String(sh.seconds)} title="Seconds" className="w-8 border-0 bg-transparent p-0.5 text-right font-sans text-[11px] text-ink focus:outline-none" onSave={(v) => onSave({ ...sh, seconds: Number(v) || sh.seconds })} /><span className="pr-1.5">s</span>
         </span>
@@ -297,12 +297,12 @@ export function StoryBoard({ id, title, frame }: { id: string; title: string; fr
     scenes: sb.scenes.map((sc) => ({ ...sc, shots: sc.shots.map((sh) => ({ ...sh, lines: sh.lines.filter((x) => x !== lid) })) })),
     lines: sb.lines.filter((l) => l.id !== lid),
   });
-  /** A new hook changes the opening: Loranze AI reworks shot 1 (and what leads out of it) to match, keeping the rest. */
+  /** A new hook changes the opening: Loranze Agent reworks shot 1 (and what leads out of it) to match, keeping the rest. */
   const pickHook = (h: string) => {
     if (!h.trim() || h === brief.hook) return;
     setHookNote(null);
     api.chooseHook(id, h)
-      .then((r) => setHookNote(r.restored ? "Brought back this hook's own storyboard." : r.reworking ? "A new version for this hook: Loranze AI is reworking its opening (see the left)." : null))
+      .then((r) => setHookNote(r.restored ? "Brought back this hook's own storyboard." : r.reworking ? "A new version for this hook: Loranze Agent is reworking its opening (see the left)." : null))
       .catch((x) => setErr((x as Error).message));
   };
   const toShot = (sid: string) => document.getElementById(`panel-${sid}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -349,7 +349,7 @@ export function StoryBoard({ id, title, frame }: { id: string; title: string; fr
         <div className="col-span-3">
           <button type="button" className="linkish text-[12px]" onClick={() => setShowIdea((o) => !o)}>{showIdea ? "Hide" : "Show"} your rules{brief.research ? " and notes" : ""}</button>
           <Collapse open={showIdea}>
-            <label className="mt-2 flex flex-col gap-0.5 text-[11px] font-bold tracking-wide text-muted uppercase" title="Your own rules for this video: Loranze AI always follows them">Your rules
+            <label className="mt-2 flex flex-col gap-0.5 text-[11px] font-bold tracking-wide text-muted uppercase" title="Your own rules for this video: Loranze Agent always follows them">Your rules
               <Field multi value={brief.notes} placeholder="Tone, style, must-haves: “lighter and funnier”, “end on a question”, “no gore”" className={`${ed} text-[13px] font-normal tracking-normal normal-case`} onSave={(v) => save({ brief: { notes: v } })} />
             </label>
             {brief.research && <p className="m-0 mt-2 max-h-60 overflow-y-auto rounded-lg bg-panel-soft p-3 text-[12.5px] leading-relaxed whitespace-pre-line text-ink-soft">{brief.research}</p>}
@@ -360,7 +360,7 @@ export function StoryBoard({ id, title, frame }: { id: string; title: string; fr
       {!sb.scenes.length && !sb.lines.length ? (
         <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0, transition: { ...SPRING.soft, delay: 0.08 } }} className="mt-6 grid place-items-center gap-2 rounded-2xl border-2 border-dashed border-line px-8 py-14 text-center">
           <p className="m-0 font-serif text-[22px] text-ink">The storyboard is empty</p>
-          <p className="m-0 max-w-md text-[13.5px] text-muted">Press <strong className="text-ink">Draft the whole story</strong> on the left. Loranze AI writes three hooks, the script and every shot, sketches each one and gives it its sound. Then you direct.</p>
+          <p className="m-0 max-w-md text-[13.5px] text-muted">Press <strong className="text-ink">Draft the whole story</strong> on the left. Loranze Agent writes three hooks, the script and every shot, sketches each one and gives it its sound. Then you direct.</p>
         </motion.div>
       ) : <>
         <H aside="Each hook is its own version of the storyboard. Choose one and every change goes to it; choose another and its version comes back.">Hooks</H>
@@ -369,7 +369,7 @@ export function StoryBoard({ id, title, frame }: { id: string; title: string; fr
         <label className="mt-3 flex flex-col gap-0.5 text-[11px] font-bold tracking-wide text-muted uppercase" title="Change the words of the active hook: the same version, its opening reworked to match">
           The active hook's words
           <Field multi value={brief.hook} className={`${ed} text-[13px] font-normal tracking-normal normal-case`} placeholder="Pick a hook above, or add one"
-            onSave={(v) => { if (v.trim() && v !== brief.hook) { setHookNote(null); api.chooseHook(id, v, brief.hook).then(() => setHookNote("The hook is changed: Loranze AI is reworking its opening.")).catch((x) => setErr((x as Error).message)); } }} />
+            onSave={(v) => { if (v.trim() && v !== brief.hook) { setHookNote(null); api.chooseHook(id, v, brief.hook).then(() => setHookNote("The hook is changed: Loranze Agent is reworking its opening.")).catch((x) => setErr((x as Error).message)); } }} />
         </label>
 
         <H aside="Click a shot to find its panel.">Sound and timing</H>
@@ -418,7 +418,7 @@ const SCORES: [keyof TopicCard["scores"], string, string][] = [["hook", "Hook", 
   ["style", "Style", "How well it suits this project's style"], ["demand", "Demand", "Evidence people want it now"]];
 const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
 
-/** Step 1 of the wizard: the topics Loranze AI found, scored. Star the ones you like; use one to go on. */
+/** Step 1 of the wizard: the topics Loranze Agent found, scored. Star the ones you like; use one to go on. */
 function TopicBoard({ id, story, save, undo, err, setErr }: StoryTools & { id: string; story: Story }) {
   const [looking, setLooking] = useState(false);
   const b = story.brief;
@@ -429,7 +429,7 @@ function TopicBoard({ id, story, save, undo, err, setErr }: StoryTools & { id: s
           <p className="m-0 text-[12px] font-bold tracking-wide text-accent uppercase">Step 1 · the topic</p>
           <h2 className="m-0 mt-1 font-serif text-[30px] leading-tight font-normal text-ink">What we're making</h2>
         </div>
-        <button className="btn ghost" onClick={() => setLooking(true)} title="Have Loranze AI look for other topics">Look for another topic</button>
+        <button className="btn ghost" onClick={() => setLooking(true)} title="Have Loranze Agent look for other topics">Look for another topic</button>
         <button className="btn" onClick={() => save({ step: "story" })}>Write the story →</button>
       </div>
       {err && <p className="danger banner" onClick={() => setErr(null)}>{err}</p>}
@@ -443,10 +443,10 @@ function TopicBoard({ id, story, save, undo, err, setErr }: StoryTools & { id: s
         )}
       </motion.section>
       <motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0, transition: { ...SPRING.soft, delay: 0.06 } }} className="mt-4 rounded-2xl bg-panel p-5 shadow-raise">
-        <p className="m-0 text-[11px] font-bold tracking-wide text-muted uppercase">What Loranze AI found</p>
+        <p className="m-0 text-[11px] font-bold tracking-wide text-muted uppercase">What Loranze Agent found</p>
         {b.research
           ? <p className="m-0 mt-2 text-[13.5px] leading-relaxed whitespace-pre-line text-ink-soft">{b.research}</p>
-          : <p className="m-0 mt-2 text-[13.5px] text-muted">Loranze AI gets to know the topic when the story starts: what it is, why it's trending now, who's watching and the facts, with their sources. It shows here.</p>}
+          : <p className="m-0 mt-2 text-[13.5px] text-muted">Loranze Agent gets to know the topic when the story starts: what it is, why it's trending now, who's watching and the facts, with their sources. It shows here.</p>}
       </motion.section>
     </div>
   );
@@ -463,7 +463,7 @@ function TopicBoard({ id, story, save, undo, err, setErr }: StoryTools & { id: s
       {err && <p className="danger banner" onClick={() => setErr(null)}>{err}</p>}
       {!topics.length && (
         <div className="topic-empty">
-          <p>Tell Loranze AI (on the right) what kind of videos you make, or just say “surprise me”.</p>
+          <p>Tell Loranze Agent (on the right) what kind of videos you make, or just say “surprise me”.</p>
           <p className="muted">It searches the web for what's doing well right now, then suggests topics here, each scored for its hook, how well it suits the style, and demand.</p>
         </div>
       )}

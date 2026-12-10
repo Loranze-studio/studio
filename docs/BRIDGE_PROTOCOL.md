@@ -1,23 +1,21 @@
 # The bridge protocol (version 1)
 
-How the Loranze app talks to Blender. The bridge is a small add-on (`blender/loranze_bridge/`). It runs inside
-Blender. In the app, Blender's window is open and is Loranze's 3D view ("shown"). The CLI and the tests run it with
-no window ("hidden"). The protocol is the same either way; the window methods do nothing, or only their data part,
+The commands Loranze uses to read and change a shot in Blender (`blender/loranze_bridge/commands.py`, `window.py`). In
+the app, Loranze's core runs inside the same Blender and calls them directly (`loranze_core/shots.py`). The same
+commands are also served over a local socket, which the tests use with a Blender that has no window ("hidden"). The protocol is the same either way; the window methods do nothing, or only their data part,
 when there is no window.
 
 ## Starting it
-| Mode | Command | Who polls the server |
+| Mode | How | Who calls the commands |
 |---|---|---|
-| hidden | `blender --background [shot.blend] --factory-startup --python blender/bridge_main.py -- --port 0 --token T` | a loop in `bridge_main.py` |
-| shown | `blender [--window-geometry x y w h] [shot.blend] --python-expr "…import loranze_bridge; loranze_bridge.register()"` with `LORANZE_BRIDGE_PORT=0`, `LORANZE_BRIDGE_TOKEN=T` and `BLENDER_USER_CONFIG=~/Loranze/blender-config` in the environment | a Blender timer, every 50 ms |
+| the app | `Loranze.app` (or `scripts/loranze-app`): Blender with `LORANZE_APP=1`, `BLENDER_USER_CONFIG=~/Loranze/blender-config` and `--python-expr "…import loranze_bridge; loranze_bridge.register()"` | Loranze's core, in the same Blender, on its main thread (no socket) |
+| hidden | `blender --background [shot.blend] --factory-startup --python blender/bridge_main.py -- --port 0 --token T` | anything holding the token, over the socket below |
 
-Either way, Blender prints `LORANZE_BRIDGE_READY port=<n>` once it is listening. Port 0 means "any free port".
-`packages/blender` (`launch()`) does all of this for you.
+Hidden, Blender prints `LORANZE_BRIDGE_READY port=<n>` once it is listening. Port 0 means "any free port".
+`blender/tests/test_bridge.py` starts one this way.
 
-**Shown, in more detail.**
-- `--window-geometry` is in screen points; x, y is the window's lower-left corner, and the height leaves out the
-  title bar.
-- Loranze's Blender has its own preferences (`~/Loranze/blender-config`, made once by `launch()`): no splash or
+**The app's window, in more detail.**
+- Loranze's Blender has its own preferences (`~/Loranze/blender-config`, made once by the app's launcher): no splash or
   first-run setup, and nothing changes in the user's own Blender.
 - Once the window is up, it becomes **Loranze** (`window.py`, `theme.py`, `webpanel_mac.py`):
   - A workspace called "Loranze": Blender's 3D view in the middle, and areas kept free for the studio on the left,
@@ -35,7 +33,7 @@ Either way, Blender prints `LORANZE_BRIDGE_READY port=<n>` once it is listening.
   - Files are opened with `load_ui=False`, so the layout stays.
 - After every command, the window redraws, so the change shows at once.
 
-## Talking to it
+## Talking to it (hidden)
 - **Transport:** TCP on `127.0.0.1` only. One JSON object per line (UTF-8, `\n`-terminated).
 - **First line:** `{"id": 0, "method": "hello", "params": {"token": "<T>"}}`. A wrong token closes the connection.
 - **Requests and replies:**
